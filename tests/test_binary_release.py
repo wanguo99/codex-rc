@@ -26,8 +26,9 @@ class ArtifactTests(unittest.TestCase):
         subprocess.run(["openssl", "pkey", "-in", self.key, "-pubout", "-out", self.public], check=True)
         self.public.chmod(0o600)
         self.old = dict(commit="a" * 40, schemaVersion=22, version="0.0.3-rc")
+        self.web = dict(format=1, frontendSha256="d" * 64, currentIndexSha256="e" * 64)
         self.info = dict(
-            commit="b" * 40, previousCommit=self.old["commit"], schemaVersion=22, version="0.0.3"
+            commit="b" * 40, previousCommit=self.old["commit"], schemaVersion=22, version="0.0.3", **self.web
         )
         self.inspect = Mock(return_value=dict(self.info, sqliteVersion="3.54.1"))
         self.archive = self.root / release["ARCHIVE"]
@@ -49,10 +50,12 @@ class ArtifactTests(unittest.TestCase):
                 tar.addfile(entry, io.BytesIO(data))
         release["sign"](self.root, self.key, "0.0.3")
 
-    def prepare(self):
+    def prepare(self, *, allow_refresh=False):
         work = self.root / "private"
         work.mkdir()
-        return release["prepare"](self.root, work, self.public, self.old, self.inspect)
+        return release["prepare"](
+            self.root, work, self.public, self.old, self.inspect, allow_refresh=allow_refresh
+        )
 
     def test_untrusted_public_key_never_executes(self):
         self.public.chmod(0o660)
@@ -129,6 +132,56 @@ class ArtifactTests(unittest.TestCase):
             self.prepare()
         self.inspect.assert_not_called()
 
+    def maintenance_build(self):
+        self.old.update(self.web, commit="c" * 40, version="0.0.2", currentIndexSha256="f" * 64)
+
+    def test_only_matching_signed_patch_with_a_packaged_web_can_refresh(self):
+        self.maintenance_build()
+        signed = release["verify_manifest"](self.root, self.public)
+        mode = release["upgrade_mode"]
+        self.assertEqual(mode(signed, self.old), "refresh")
+        for change in (
+            dict(version="0.0.1"),
+            dict(version="0.0.3"),
+            dict(version="0.0.4"),
+            dict(version="0.0.2-rc.1"),
+            dict(schemaVersion=23),
+            dict(commit=signed["commit"]),
+            dict(format=2),
+            dict(frontendSha256=""),
+            dict(currentIndexSha256="x" * 64),
+        ):
+            with self.subTest(change=change):
+                self.assertIsNone(mode(signed, self.old | change))
+        for target in ("0.1.3", "1.0.3", "0.0.3-rc"):
+            with self.subTest(target=target):
+                self.assertIsNone(mode(signed | dict(version=target), self.old))
+        with self.assertRaisesRegex(ValueError, "Incompatible release"):
+            self.prepare()
+        self.inspect.assert_not_called()
+
+    def test_refresh_still_binds_embedded_predecessor_to_signed_manifest(self):
+        from unittest.mock import patch
+
+        self.maintenance_build()
+        # Even if the installed commit differs, the two descriptions of the
+        # signed archive must agree on which Web build was retained.
+        data = release["verify_manifest"](self.root, self.public)
+        with (
+            patch.dict(
+                release["prepare"].__globals__, verify_manifest=lambda *_: data | dict(previous="d" * 40)
+            ),
+            self.assertRaisesRegex(ValueError, "Embedded release identity mismatch"),
+        ):
+            self.prepare(allow_refresh=True)
+
+    def test_refresh_rejects_modified_archive_before_execution(self):
+        self.maintenance_build()
+        self.archive.write_bytes(b"replaced")
+        with self.assertRaisesRegex(ValueError, "Archive digest mismatch"):
+            self.prepare(allow_refresh=True)
+        self.inspect.assert_not_called()
+
     def test_downgrade_rejected(self):
         self.old["version"] = "0.1.0"
         with self.assertRaises(ValueError):
@@ -154,7 +207,15 @@ class ArtifactTests(unittest.TestCase):
         self.old["version"] = "0.0.3"
         self.exercise_worker(True)
 
-    def exercise_worker(self, local):
+    def test_manual_maintenance_update_from_github(self):
+        self.maintenance_build()
+        self.exercise_worker(False, refresh=True)
+
+    def test_manual_maintenance_update_from_enrolled_publisher(self):
+        self.maintenance_build()
+        self.exercise_worker(True, refresh=True)
+
+    def exercise_worker(self, local, *, refresh=False):
         from dataclasses import asdict
         from time import time
         import sqlite3
@@ -235,6 +296,7 @@ class ArtifactTests(unittest.TestCase):
         ):
             worker["tick"](self.root)
             self.assertTrue(state["view"](directory)["installable"])
+            self.assertEqual(state["view"](directory)["requiresRefresh"], refresh)
             if local:
                 self.assertEqual(state["view"](directory)["localCommit"], self.info["commit"])
                 with self.assertRaises(ValueError):
@@ -264,6 +326,7 @@ class ArtifactTests(unittest.TestCase):
                     worker["tick"](self.root)
                     self.assertEqual(switched, [self.info["commit"]])
                     self.assertEqual(state["view"](directory)["state"], "completed")
+                    self.assertFalse(state["view"](directory)["requiresRefresh"])
 
             for revoke in (True, False):
                 switched.clear()
@@ -281,6 +344,12 @@ class ArtifactTests(unittest.TestCase):
                     ),
                 )
                 state["write"](directory, "cache.json", {})
+                if refresh:
+                    worker["tick"](self.root)
+                    self.assertTrue(state["view"](directory)["requiresRefresh"])
+                    self.assertFalse(switched)
+                    self.assertFalse(state["read"](directory, "automatic-attempt.json"))
+                    return
                 if revoke:
                     with self.assertRaises(SystemExit):
                         worker["tick"](self.root)

@@ -4122,6 +4122,11 @@ export interface components {
        * @enum {string}
        */
       period: 'daily' | 'weekly' | 'monthly' | 'off'
+      /**
+       * Requiresrefresh
+       * @default false
+       */
+      requiresRefresh: boolean
       /** Revision */
       revision?: string | null
       /**

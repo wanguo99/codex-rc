@@ -136,7 +136,9 @@ class UpdateTests(unittest.TestCase):
         web = S["RELEASE_WEB"]
         tag = "1.0.0"
         raw = f'<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="{web}/tag/v{tag}"/></entry></feed>'.encode()
-        current = dict(version=tag, previous=self.info["commit"], schema=self.info["schemaVersion"])
+        current = dict(
+            version=tag, commit="b" * 40, previous=self.info["commit"], schema=self.info["schemaVersion"]
+        )
 
         def fetch(url, limit, destination=None, **kwargs):
             self.assertTrue(url.startswith(web))
@@ -313,6 +315,13 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(result["state"], "queued")
 
     def test_install_discards_download_and_only_commits_after_health_check(self):
+        self.exercise_health_check(refresh=False)
+
+    def test_manual_patch_rolls_back_to_actual_maintenance_binary(self):
+        self.info.update(version="0.0.5", format=1, frontendSha256="e" * 64, currentIndexSha256="d" * 64)
+        self.exercise_health_check(refresh=True)
+
+    def exercise_health_check(self, *, refresh):
         import time
         from contextlib import nullcontext
         from unittest.mock import Mock
@@ -323,6 +332,7 @@ class UpdateTests(unittest.TestCase):
         config.write_text(f'config_dir = "{self.directory.parent}"')
         binary = self.root / "codex-rc"
         publisher = worker["P"]
+        tag = "0.0.6" if refresh else "1.0.0"
         for fail in (True, False):
             with self.subTest(fail=fail):
                 binary.write_bytes(b"old")
@@ -331,15 +341,16 @@ class UpdateTests(unittest.TestCase):
                     self.directory,
                     "cache.json",
                     dict(
-                        latest="1.0.0",
+                        latest=tag,
                         installable=True,
+                        requiresRefresh=refresh,
                         currentCommit=self.info["commit"],
                         channel="stable",
                         checkedAt=time.time(),
                         manifestHash="fixture",
                     ),
                 )
-                S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
+                S["enqueue"](self.directory, actor, "install", tag, "install-1")
                 downloads = []
 
                 def download(tag, name, work, progress=None):
@@ -354,7 +365,8 @@ class UpdateTests(unittest.TestCase):
                     downloads.append(work / name)
                     downloads[-1].write_bytes(b"new")
 
-                def prepare(work, *_):
+                def prepare(work, *_, allow_refresh):
+                    self.assertEqual(allow_refresh, refresh)
                     self.assertEqual(S["view"](self.directory)["installPhase"], "verifying")
                     return work / B["ARCHIVE"], "b" * 40
 
@@ -383,7 +395,15 @@ class UpdateTests(unittest.TestCase):
                     patch.dict(
                         B,
                         digest=lambda _: "fixture",
-                        verify_manifest=Mock(return_value={"size": 3}),
+                        verify_manifest=Mock(
+                            return_value=dict(
+                                size=3,
+                                version=tag,
+                                commit="b" * 40,
+                                previous="c" * 40 if refresh else self.info["commit"],
+                                schema=22,
+                            )
+                        ),
                         prepare=prepare,
                     ),
                     patch.dict(publisher, hooks),

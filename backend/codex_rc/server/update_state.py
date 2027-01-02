@@ -130,6 +130,7 @@ def view(directory):
     ):
         cache = {}
     settings["source"] = cache.get("source", "github")
+    installable = bool(cache.get("installable"))
     phase = None
     if job.get("action") == "install":
         if job.get("state") == "switching":
@@ -147,7 +148,8 @@ def view(directory):
         configurable=policy(directory).get("policyVersion") == 2,
         latest=cache.get("latest"),
         checkedAt=cache.get("checkedAt"),
-        installable=bool(cache.get("installable")),
+        installable=installable,
+        requiresRefresh=installable and bool(cache.get("requiresRefresh")),
         state=job.get("state", "idle"),
         operationId=job.get("id"),
         error=job.get("error") or cache.get("error"),

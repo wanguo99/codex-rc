@@ -42,6 +42,7 @@ class UpdateStatus(BaseModel):
     channel: Literal["stable", "preview"]
     checkedAt: float | None
     installable: bool
+    requiresRefresh: bool = False
     state: Literal[
         "idle",
         "queued",

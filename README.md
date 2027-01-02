@@ -12,6 +12,8 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 服务部署使用 Linux x64 单文件，源码用于开发和构建。Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
+> 维护构建可通过[新版托管更新脚本](docs/shared-release.md#manual-patch-update)手动升级到同一主次版本的下一正式补丁。已安装的旧升级脚本需要单独更新。
+
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 
 > 从旧库导入的 SSH 连接缺少原验证证明时会保持离线。请由所有者在「连接管理」核实设备并点击「连接」。[查看恢复条件](docs/central-m7-operations.md#offline-schema-23)

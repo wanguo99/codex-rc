@@ -187,20 +187,48 @@ def verify_manifest(work, public_key):
     return data
 
 
-def prepare(source, work, key, current, inspect, expected=None):
+def portable_web(info):
+    return info.get("format") == 1 and all(
+        re.fullmatch("[0-9a-f]{64}", info.get(field, ""))
+        for field in ("frontendSha256", "currentIndexSha256")
+    )
+
+
+def upgrade_mode(data, current):
+    """Classify a verified manifest. Only the tested predecessor can update unattended."""
+    if data["schema"] != current["schemaVersion"] or data["commit"] == current["commit"]:
+        return None
+    old = version(current["version"]) if current.get("version") else None
+    new = version(data["version"])
+    if old and new < old:
+        return None
+    if data["previous"] == current["commit"]:
+        return "exact"
+    # A packaged maintenance build can share the release number but have different
+    # lazy chunks. Limit this manual path to the next stable patch in the same series.
+    if (
+        old
+        and old[3]
+        and new[3]
+        and old[:2] == new[:2]
+        and new[2] == old[2] + 1
+        and re.fullmatch("[0-9a-f]{40}", current["commit"])
+        and portable_web(current)
+    ):
+        return "refresh"
+    return None
+
+
+def prepare(source, work, key, current, inspect, expected=None, *, allow_refresh=False):
     fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for name in (MANIFEST, SIGNATURE):
             copy_input(fd, name, work / name, 16384)
         data = verify_manifest(work, key)
-        check(
-            data["previous"] == current["commit"] and data["schema"] == current["schemaVersion"],
-            "Incompatible previous build or database",
-        )
+        mode = upgrade_mode(data, current)
+        check(mode == "exact" or (allow_refresh and mode == "refresh"), "Incompatible release")
         if expected is not None:
             check(data["version"] == expected, "Release tag mismatch")
-        if current.get("version"):
-            check(version(data["version"]) >= version(current["version"]), "Downgrade blocked")
         archive = work / ARCHIVE
         copy_input(fd, ARCHIVE, archive, data["size"])
     finally:
@@ -217,7 +245,8 @@ def prepare(source, work, key, current, inspect, expected=None):
     check(
         info == evidence
         and info["commit"] == data["commit"]
-        and info["previousCommit"] == current["commit"]
+        and info["previousCommit"] == data["previous"]
+        and (mode == "exact" or portable_web(info))
         and info["schemaVersion"] == data["schema"]
         and info.get("version") == data["version"],
         "Embedded release identity mismatch",

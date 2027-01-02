@@ -7198,6 +7198,11 @@
             "title": "Period",
             "type": "string"
           },
+          "requiresRefresh": {
+            "default": false,
+            "title": "Requiresrefresh",
+            "type": "boolean"
+          },
           "revision": {
             "anyOf": [
               {

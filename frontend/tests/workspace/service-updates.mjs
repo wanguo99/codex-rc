@@ -160,6 +160,65 @@ for (const lost of [false, true])
     )
   })
 
+test('updates: both install entry points warn before a manual update that requires a refresh', async () => {
+  const updates = []
+  await withWorkspaceFixture(
+    async (ctx) => {
+      await loginWorkspace(ctx)
+      const { page } = ctx
+      await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
+      await page.getByRole('button', { name: /^Codex RC v/ }).click()
+      const version = page.getByRole('dialog', { name: '版本信息' })
+      const warning = /保存草稿并结束内置终端中的工作，更新后刷新已打开的页面/
+      const start = (dialog) => dialog.getByRole('button', { name: '开始更新', exact: true })
+      await start(version).waitFor()
+      assert.equal(await version.getByText(warning).count(), 0)
+      await page.route(
+        '**/api/v2/admin/updates',
+        (route) => {
+          const request = route.request().postDataJSON()
+          assert.equal(request.action, 'check')
+          return route.fulfill({
+            status: 202,
+            json: {
+              operationId: request.operationId,
+              state: 'completed',
+              channel: 'stable',
+              period: 'daily',
+              strategy: 'notify',
+              managed: true,
+              installable: true,
+              requiresRefresh: true,
+              latest: '0.1.0',
+              checkedAt: 1700000000,
+            },
+          })
+        },
+        { times: 1 },
+      )
+      await version.getByRole('button', { name: '检查更新' }).click()
+      await version.getByText(warning).waitFor()
+      assert.ok(await start(version).isEnabled())
+      await version.getByRole('button', { name: '关闭版本信息' }).click()
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const panel = page.getByRole('dialog', { name: '系统设置' })
+      await panel.getByRole('tab', { name: '更新' }).click()
+      await panel.getByText(warning).waitFor()
+      assert.ok(await start(panel).isEnabled())
+      assert.equal(updates.length, 0)
+      await panel.getByRole('button', { name: '立即检查' }).click()
+      await panel.getByText(warning).waitFor({ state: 'detached' })
+      await start(panel).waitFor()
+      assert.equal(await panel.getByText(warning).count(), 0)
+      assert.deepEqual(
+        updates.map((request) => request.action),
+        ['check'],
+      )
+    },
+    { updates },
+  )
+})
+
 test('updates: automatic local selection binds installation to the displayed commit', () =>
   withWorkspaceFixture(
     async (ctx) => {

@@ -204,11 +204,8 @@ def discover(cache, channel, current, key, work):
         except IncompleteRelease:
             continue
         data = B["verify_manifest"](folder, key)
-        if (
-            data["version"] == tag
-            and data["previous"] == current["commit"]
-            and data["schema"] == current["schemaVersion"]
-        ):
+        mode = B["upgrade_mode"](data, current)
+        if data["version"] == tag and mode:
             if assets is None:
                 try:
                     location = redirect_location(f"{WEB}/download/v{tag}/{B['ARCHIVE']}")
@@ -218,7 +215,12 @@ def discover(cache, channel, current, key, work):
                         asset_ids(tag)
                     except IncompleteRelease:
                         continue
-            result.update(latest=tag, installable=True, manifestHash=B["digest"](folder / B["MANIFEST"]))
+            result.update(
+                latest=tag,
+                installable=True,
+                requiresRefresh=mode == "refresh",
+                manifestHash=B["digest"](folder / B["MANIFEST"]),
+            )
             break
     return result
 
@@ -247,17 +249,14 @@ def discover_local(source, channel, current, key, work):
     )
     if data["commit"] == current["commit"] or (channel == "stable" and "-rc" in tag):
         return result
-    require(
-        B["version"](tag) >= B["version"](current["version"])
-        and data["previous"] == current["commit"]
-        and data["schema"] == current["schemaVersion"],
-        "Incompatible local release",
-    )
+    mode = B["upgrade_mode"](data, current)
+    require(mode, "Incompatible local release")
     return dict(
         result,
         latest=tag,
         localCommit=data["commit"],
         installable=True,
+        requiresRefresh=mode == "refresh",
         manifestHash=B["digest"](folder / B["MANIFEST"]),
     )
 
@@ -420,7 +419,12 @@ def tick(root):
                     mark("completed")
                 elif job.get("action") == "check" and job.get("state") == "failed":
                     mark("completed")
-                if queued or prefs["strategy"] != "auto" or not fresh["installable"]:
+                if (
+                    queued
+                    or prefs["strategy"] != "auto"
+                    or not fresh["installable"]
+                    or fresh.get("requiresRefresh")
+                ):
                     return
                 # A pre-existing automatic policy only delegated its original publisher.
                 if prefs.get("source", source) != source:
@@ -466,7 +470,16 @@ def tick(root):
                 else:
                     download(tag, name, work)
             require(B["digest"](work / B["MANIFEST"]) == cache["manifestHash"], "Release changed")
-            size = B["verify_manifest"](work, key)["size"]
+            data = B["verify_manifest"](work, key)
+            mode = B["upgrade_mode"](data, current)
+            allow_refresh = queued and cache.get("requiresRefresh") is True
+            require(
+                data["version"] == tag
+                and (not local or data["commit"] == job["target"])
+                and (mode == "exact" or (allow_refresh and mode == "refresh")),
+                "Incompatible release",
+            )
+            size = data["size"]
             job.update(totalBytes=size, downloadedBytes=0)
             mark("downloading")
             last_write = None
@@ -487,7 +500,9 @@ def tick(root):
             mark("verifying")
             private = work / "private"
             private.mkdir()
-            binary, commit = B["prepare"](work, private, key, current, P["package_info"], tag)
+            binary, commit = B["prepare"](
+                work, private, key, current, P["package_info"], tag, allow_refresh=allow_refresh
+            )
 
             def gate():
                 if queued:

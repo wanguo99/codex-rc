@@ -18,8 +18,13 @@ const current = computed(() => props.updates.status.value)
   >
     <p v-if="!current.managed" class="muted small">服务器尚未启用托管升级。</p>
     <p v-else-if="!current.installable" class="muted small">暂无匹配当前构建的签名更新包。</p>
-    <button v-else class="primary" :disabled="updates.active.value" @click="updates.refresh('install')">
-      开始更新
-    </button>
+    <template v-else>
+      <p v-if="current.requiresRefresh" role="status">
+        本次需手动更新。请先保存草稿并结束内置终端中的工作，更新后刷新已打开的页面。
+      </p>
+      <button class="primary" :disabled="updates.active.value" @click="updates.refresh('install')">
+        开始更新
+      </button>
+    </template>
   </template>
 </template>
