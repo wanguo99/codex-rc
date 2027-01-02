@@ -40,6 +40,7 @@ class FrozenInventory(unittest.TestCase):
                 review.CONTROL_RECOVERY: 333,
                 review.DEPENDENCIES: 333,
                 review.PATCH_UPDATE: 349,
+                review.SSH_ROLES: 364,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -138,6 +139,45 @@ class FrozenInventory(unittest.TestCase):
         keys = {key for r in evidence for key in r["items"]}
         self.assertEqual(len(keys), 22)
         self.assertEqual({key for key in keys if key.startswith("H")}, {"H006", "H007"})
+        self.check_prior_verdicts(tables, restored, keys, review.PATCH_UPDATE_PRODUCT)
+        return restored
+
+    def restore_ssh_roles(self, tables):
+        restored = review._boundaries_inverse(tables, review.SSH_ROLES)
+        self.assertEqual(frozen.digest(restored.items()), review.PATCH_UPDATE_TABLES)
+        for name in (
+            "features/F05",
+            "interactions/W23",
+            "contracts/web",
+            "mappings/independent",
+            "changes/verification",
+        ):
+            path = name + ".jsonl"
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Different SSH roles"):
+                review._boundaries_inverse(tables | {path: restored[path]}, review.SSH_ROLES)
+        evidence = list(map(json.loads, tables["changes/verification.jsonl"].splitlines()[-4:]))
+        self.assertTrue(all(r["commit"] == review.SSH_ROLES_PRODUCT for r in evidence))
+        keys = {key for r in evidence for key in r["items"]}
+        self.assertEqual(len(keys), 20)
+        self.assertEqual(
+            {key for key in keys if key.startswith(("H", "T"))}, {"H030", "H044", "H055", "H075", "T00"}
+        )
+        self.check_prior_verdicts(tables, restored, keys, review.SSH_ROLES_PRODUCT)
+        scopes = "mappings/independent.jsonl"
+        current, prior = (
+            {r["id"]: r for r in map(json.loads, data[scopes].splitlines())} for data in (tables, restored)
+        )
+        self.assertEqual({key for key in current if current[key] != prior[key]}, {"F04-009", "F05-029"})
+        account = next(
+            r
+            for r in map(json.loads, tables["acceptance/feature.jsonl"].splitlines())
+            if r["id"] == "F05-029"
+        )
+        self.assertNotIn("unit", account)
+        self.assertEqual(account["previous"]["unit"], ["U0864", "U0869"])
+        return restored
+
+    def check_prior_verdicts(self, tables, restored, keys, product):
         for name, prefix in (("feature", "F"), ("interaction", "W")):
             path = f"acceptance/{name}.jsonl"
             current, prior = (
@@ -147,12 +187,13 @@ class FrozenInventory(unittest.TestCase):
             self.assertEqual(edited, {key for key in keys if key.startswith(prefix)})
             for key in edited:
                 self.assertEqual(current[key]["previous"], prior[key])
-                self.assertEqual(current[key]["revision"], review.PATCH_UPDATE_PRODUCT)
-        return restored
+                self.assertEqual(current[key]["revision"], product)
 
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.SSH_ROLES:
+            tables, current = self.restore_ssh_roles(tables), review.PATCH_UPDATE
         if current == review.PATCH_UPDATE:
             tables, current = self.restore_patch_update(tables), review.DEPENDENCIES
         if current == review.DEPENDENCIES:

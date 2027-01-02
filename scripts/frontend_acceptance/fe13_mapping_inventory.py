@@ -17,6 +17,7 @@ from fe13_inventory import (
     PATCH_UPDATE,
     PROMPTS,
     RULES,
+    SSH_ROLES,
     TOUCH,
     WORKSPACE,
     build16_definitions,
@@ -55,7 +56,7 @@ def historical_reference(commit, key, revision, ref):
             )
             return True
     original = excerpt(revision, ref)
-    if commit == PATCH_UPDATE and key == "F24-103":
+    if commit in (PATCH_UPDATE, SSH_ROLES) and key == "F24-103":
         # Main's new release-baseline assertion moved these two test definitions by four lines.
         moved = {
             "tests/build/test_workflows.py:134": "tests/build/test_workflows.py:138",
@@ -130,6 +131,7 @@ def review(book):
         *FOUR_BUILD_REVIEWS,
         DEPENDENCIES,
         PATCH_UPDATE,
+        SSH_ROLES,
     ):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
@@ -155,6 +157,7 @@ def review(book):
         **dict.fromkeys(FOUR_BUILD_REVIEWS, profiles),
         DEPENDENCIES: "be3f24a07cc3c14f60d27cd4aa3cf6ea40b57c7b7bd171e561e9cb35602ef9a3",
         PATCH_UPDATE: "c71c33705f800fd3be980f443e199360832152777f0956a0de1660f22b92645f",
+        SSH_ROLES: "b6d44025f1c823a15da2d2c9ad3233626760e3bad76e830a6aedf7310aaa1bb0",
         PROMPTS: "28ec3172dac934b68e6df6322ef5059e73288ab7004c4863feafa2ec9dce4aab",
         TOUCH: workspace,
         WORKSPACE: workspace,
@@ -173,7 +176,9 @@ def review(book):
     else:
         require(not superseded, "Review source changes")
     expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
-    if commit == PATCH_UPDATE:
+    if commit == SSH_ROLES:
+        expected = (285, 558, 185, 4)
+    elif commit == PATCH_UPDATE:
         expected = (270, 540, 185, 4)
     elif commit == DEPENDENCIES:
         expected = (254, 540, 185, 4)

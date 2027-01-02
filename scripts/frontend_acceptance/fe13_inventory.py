@@ -67,7 +67,12 @@ PATCH_UPDATE = "e0e7dad65b6e3d494697446896446bcba91a7d0d"
 PATCH_UPDATE_PRODUCT = "e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe"
 PATCH_UPDATE_LIVE = "e891df345e2a01ef8c7a0702acc278f6baff18f05ddcafc9acdd113f4462d29b"
 PATCH_UPDATE_TABLES = "54daba38b0237adf2a9de9ee665ef38b65c96a9e4c2108529c92d03de371e512"
+SSH_ROLES = "746f0c57cab7ec2c6ebf05fd344b7dfe91b3badf"
+SSH_ROLES_PRODUCT = "66bf1e64858ff16da0b22137688a9b785e907b58"
+SSH_ROLES_LIVE = "ab602be7f9fae3c13ba551f5c5576e22503ebcccdc4c8110cef0c4eaddbdd9c4"
+SSH_ROLES_TABLES = "3bd9125bbf8baca2f0122b779602113904d0866a893618ffc8fcec6b4dcfdde0"
 BASELINES = {
+    "8469df569f625b76d1c7f0d51bc64f41259b4524": SSH_ROLES,
     "b974a7f4660f96acfdaf1fcd54b7feacf4f18b97": PATCH_UPDATE,
     "33f307de5caff2f8b3743e05a943522f4b3a6f28": DEPENDENCIES,
     "b3b60d6d0839f00c30d7bc8e0a05e2c676a1a090": CONTROL_RECOVERY,
@@ -98,6 +103,7 @@ INVENTORIES = {
     CONTROL_RECOVERY_LIVE: CONTROL_RECOVERY,
     DEPENDENCIES_LIVE: DEPENDENCIES,
     PATCH_UPDATE_LIVE: PATCH_UPDATE,
+    SSH_ROLES_LIVE: SSH_ROLES,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -144,6 +150,7 @@ def build16_definitions(data, commit):
         PROMPTS: (343, 277),
         DEPENDENCIES: (348, 277),
         PATCH_UPDATE: (370, 294),
+        SSH_ROLES: (390, 313),
         CONTROL_RECOVERY: (346, 277),
         FOUR_BUILDS: (346, 277),
     }
@@ -322,12 +329,14 @@ def _boundaries_inverse(inputs, commit=BOUNDARIES):
             DEPENDENCIES,
             (348, 86, 120),
         ),
+        SSH_ROLES: (SSH_ROLES_TABLES, SSH_ROLES_PRODUCT, PATCH_UPDATE_TABLES, PATCH_UPDATE, (370, 90, 124)),
     }[commit]
     label = {
         PROMPTS: "INT-006",
         FOUR_BUILDS: "four builds",
         DEPENDENCIES: "dependencies",
         PATCH_UPDATE: "managed patch update",
+        SSH_ROLES: "SSH roles",
     }.get(commit, "019/023")
     require(frozen.digest(inputs.items()) == tables, f"Different {label} tables")
     definitions, commits, checks = counts
@@ -342,12 +351,18 @@ def _boundaries_inverse(inputs, commit=BOUNDARIES):
         {"table": "changes/main-commits.jsonl", "keep": commits},
         {"table": "changes/verification.jsonl", "keep": checks},
     ]
-    if commit == FOUR_BUILDS:
-        # These three operational features have no Web interaction. Their
-        # independent review scopes are derived from the original conditions.
+    if commit in (FOUR_BUILDS, SSH_ROLES):
+        # Independent scopes are derived from the feature name and conditions.
+        # Only restore affected scopes, preserving all other historical text.
         path = "mappings/independent.jsonl"
-        keys = {r["id"] for r in records}
-        prior_features = {r["id"]: r for r in map(json.loads, result["features/F24.jsonl"].splitlines())}
+        keys = {
+            r["id"] for r in records if r["id"].startswith("F") and {"name", "when"}.intersection(r["prior"])
+        }
+        prior_features = {
+            r["id"]: r
+            for domain in {key[:3] for key in keys}
+            for r in map(json.loads, result[f"features/{domain}.jsonl"].splitlines())
+        }
         for i, row in enumerate(map(json.loads, inputs[path].splitlines()), 1):
             key = row["id"]
             if key in keys:
@@ -386,6 +401,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == SSH_ROLES:
+        inputs = _boundaries_inverse(inputs, SSH_ROLES)
+        commit = PATCH_UPDATE
     if commit == PATCH_UPDATE:
         inputs = _boundaries_inverse(inputs, PATCH_UPDATE)
         commit = DEPENDENCIES
