@@ -1,5 +1,7 @@
 # RC 独立联调记录
 
+2027-01-02，`main` 在 `e0e7dad6` 收录两套工作台和两套后端。原版 Web 与 Python 仍为默认发行组合。见[四组合收录范围与待验事项](integration-four-builds.md)。
+
 [四组合依赖一致性复验](integration-four-builds.md)已在 `a290702f` 完成。A、C、D 首轮通过，B 在原条件完整复跑后通过，首败未定因。见[九次运行与四组产物摘要](integration-four-builds-results.json)和[上一候选 70f4c801](integration-four-builds-70f4c801-results.json)。以下分源批次保留当时的判断。
 
 [024、025 交接与收录意见](../issues/024-handoff.md) · [024 A/B](../acceptance/024/README.md) · [025 C/D](../acceptance/025/README.md) · [本轮节点](integration-024.tsv)
@@ -10,7 +12,7 @@
 
 017 评估后的[产品决策与整改安排](../issues/017-decisions.md)和[60 项复验清单](../issues/017-open-items.md)单独维护。下文按各批次记录当时的待决事项、原始结果和验收范围。
 
-[联调 01～10 方案](frontend-fe13-integration.md) · [版本与重放](../../integration/README.md) · [阶段记录](integration.jsonl) · [017 定向复验](#batch-017) · [017 升级回退](#batch-017-09) · [当前进展 · 017 收录评估](#batch-017-10)
+[联调 01～10 方案](frontend-fe13-integration.md) · [版本与重放](../../integration/README.md) · [阶段记录](integration.jsonl) · [017 定向复验](#batch-017) · [017 升级回退](#batch-017-09) · [017 收录评估](#batch-017-10)
 
 ## 001 · 固定版本与来源
 

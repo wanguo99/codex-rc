@@ -26,13 +26,13 @@
 
 ## 仓库结构与接口契约
 
-- 同一检出保留 `backend/`、`rust/`、`frontend/` 和 `rust-frontend/`。用 [Devtool 四组合配置](docs/build-framework.md#four-builds)选择实现。保持原版 Web 与 Python 的现有发布配置，采用其他组合部署时单独核对候选与回退。
+- 主线已正式收录 `backend/`、`rust/`、`frontend/` 和 `rust-frontend/`。在同一检出用 [Devtool 四组合配置](docs/build-framework.md#four-builds)选择实现。默认构建、发行和回退保持 A 组原版 Web 与 Python。其他组合独立记录验收、部署和回退条件。
 - 修改原版 Web 验证 A/C，修改新版 Web 验证 B/D，修改 Python 验证 A/B，修改 Rust 验证 C/D。修改共享契约、构建入口或跨端功能时核对四种组合，按同一提交分别记录通过、差异与未覆盖项。功能定义共用统一清单，专项证据按实现保留。
 
 - `backend/codex_rc/`：原生协议、会话领域、共享配置及运维 CLI；`server/` 子包负责对象授权、SSH 连接与多环境 API。
 - `frontend/src/`：共享工作台、协议适配器、UI 与状态管理；`frontend/tests/` 为独立模拟 API 的浏览器和领域测试。
 - `tests/`：后端单元及集成测试；`scripts/`：构建验证、契约生成、运维与隔离测试入口；`examples/`：去敏配置模板。
-- `docs/`：用户指南、架构设计、生成的 OpenAPI 与事件契约、开发及验证记录。接口变更同步维护 v2 契约、生成的前端类型和相关测试；不要手改生成类型取代源契约。
+- `docs/` 存放用户指南、架构设计、生成的 OpenAPI 与事件契约、开发及验证记录。接口变更核对两种后端，同步维护 v2 契约、两套工作台的生成类型和相关测试。两个 Web 目录均从同一份 OpenAPI 执行 `npm run api:generate`，不要手改生成类型。
 - `README.md` 是对外项目入口，`docs/getting-started.md` 是安装指南，`docs/index.md` 是文档导航；详细功能、运维和历史记录分别维护，不在 README 堆积逐次开发流水。
 
 ## 会话与交互行为
@@ -122,11 +122,12 @@ npm --prefix frontend run test:browser
 PYTHONPATH=backend .venv/bin/python -B scripts/export-openapi.py
 .venv/bin/python scripts/check-api-compat.py
 npm --prefix frontend run api:generate
+npm --prefix rust-frontend run api:generate
 ```
 
 ## 发布与文档维护
 
-- 每次在 `main` 新增、修改或删除产品功能时，同步更新[统一功能清单](docs/product-inventory/README.md)。按[维护规范](docs/product-inventory/MAINTENANCE.md)逐项核对后端功能（F）、前端交互（W）、归属关系、接口和验收条件，更新受影响的分域 JSONL、阅读分册、表格及离线页面。保留稳定编号和历史证据，记录实际验证范围和未解决差距。需要引用产品提交号时，在同一轮工作中紧接产品提交补交清单并推送。两条特性分支同步主线定义，分别维护各自的进度记录。
+- 每次在 `main` 新增、修改或删除产品功能时，同步更新[统一功能清单](docs/product-inventory/README.md)。按[维护规范](docs/product-inventory/MAINTENANCE.md)逐项核对后端功能（F）、前端交互（W）、归属关系、接口和验收条件，更新受影响的分域 JSONL、阅读分册、表格及离线页面。保留稳定编号和历史证据，记录实际验证范围和未解决差距。需要引用产品提交号时，在同一轮工作中紧接产品提交补交清单并推送。主线按实现维护进度和已知差异，沿用[四组合验收记录](docs/progress/integration-four-builds.md)的提交、配置和证据边界。变更清单后同步核验 FE13 冻结表和历史映射。
 
 - 仅在用户明确要求更新版本号时修改产品版本号。日常功能更新、修复和服务部署保持当前版本号，使用 Git 提交编号和构建摘要区分部署。
 

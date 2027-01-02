@@ -9,13 +9,13 @@
 <a id="devtool-checks"></a>
 ## 容器测试
 
-在仓库根目录按[容器构建说明](shared-release.md#container-builder)核对工具来源，使用与主线 CI 一致的原版配置。
+在仓库根目录按[容器构建说明](shared-release.md#container-builder)核对工具来源。[主线 CI](../.github/workflows/ci.yml) 对[四种组合](build-framework.md#four-builds)分别执行 `test`。以下以默认发行组合 A（原版 Web 与 Python）为例。
 
 ```bash
 ./devtool build test -b config-origin-backend-origin-frontend
 ```
 
-此命令冻结一次源码，依次执行[任务图](../configs/build/build-baseline.toml)中的五组测试。排查故障时可将 `test` 换为表中任务名。单组通过只说明该组覆盖的范围。
+此命令冻结一次源码，依次执行[任务图](../configs/build/build-baseline.toml)中的五组测试。排查故障时可将 `test` 换为表中任务名。单组通过只说明该组覆盖的范围。跨组合复验须使用同一提交，分别核对回执和失败记录。历次结果见[四组合联调验收](progress/integration-four-builds.md)。
 
 | 任务 | 主要检查 |
 | --- | --- |
@@ -165,7 +165,7 @@ PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b -v \
 
 ## 前端
 
-FE13 在本开发分支将 `frontend/` 固定为原版，将新版 Vue 和它的测试放在 `rust-frontend/`。本节列新版入口。先用两套各自的 `npm ci` 安装锁定依赖，避免将旧版缓存移作新版依赖。分别构建 A/B、按历史提交重放及在同版 Python 上运行两套 UI 的步骤见[迁移和验证记录](progress/frontend-fe13-baseline.md)。目前用 [Devtool 分别选择 A、B](progress/frontend-fe13-build16.md)，正式发行固定使用原版。其他章节中的原版命令保留原路径。
+主线在 `frontend/` 保留原版工作台（A、C），在 `rust-frontend/` 保留新版工作台（B、D）。分别在各自目录执行 `npm ci` 安装锁定依赖。本节列新版测试入口。历史重放见[迁移和验证记录](progress/frontend-fe13-baseline.md)及[双前端构建记录](progress/frontend-fe13-build16.md)。
 
 [工作台架构与代码入口](progress/frontend-architecture.md)列出当前模块及旧引用的迁移位置。按[交互矩阵](progress/frontend-matrix.md)核对功能条件、异常和后端范围。以下 npm 命令在 `rust-frontend/` 目录执行。双服务版本、分支结果和逐号反查命令见[统一验收与交接](progress/frontend-fe10.md#fe107-统一验收与交接)。
 

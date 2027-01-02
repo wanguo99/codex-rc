@@ -484,6 +484,8 @@ Linux 断网容器使用官方 Codex CLI 0.180.0、独立临时配置、本地�
 
 ## 当前接手点
 
+- **2027-01-02 四组合收录**。主线 `e0e7dad6` 合入联调 `1b99bf9e`，保留原版 Web 和 Python 的默认发行配置。按[四组合记录](progress/integration-four-builds.md)核对各组证据。7002 单独升级至 [v0.0.6 正式包](usr-local-deployment-handoff.md#release-006-live)，未部署收录提交。
+
 - **2026-12-26 单一服务调整**。服务与浏览器使用 v2 能力探测。源码初始化、回执核对、跨设备设置、阅读进度和删除清理已调整。契约差异、保留格式和部署限制见[单一服务实施与验证](single-service-implementation.md)。后续上线前应重新核实已安装程序和授权发布账号。
 
 - **2026-12-20 额度恢复**。7002 已上线 `c2839fc`，后续更新以该单文件为前序。已接入会话的最近一轮因额度耗尽失败时，核验额度后恢复手动发送。见[部署交接第 153 节](usr-local-deployment-handoff.md#quota-recovery-deploy)。

@@ -1,5 +1,9 @@
 # 前端统一重构实施记录
 
+## 2027-01-02 两套工作台纳入主线
+
+`e0e7dad6` 保留独立的 `frontend/` 和 `rust-frontend/`，共用 v2 契约。合并后重新生成新版工作台类型，包含 `requiresRefresh`，两份生成文件一致。原版工作台配合 Python 继续作为默认发行组合。新版工作台暂未展示维护构建的刷新提醒，Rust 暂未返回该字段。见[四组合验收](progress/integration-four-builds.md)及[维护部署](usr-local-deployment-handoff.md#release-006-live)。
+
 ## 2027-01-01 原版 Web 联调 017
 
 同轮计划、修订问题、预览和回执使用 `7f3838dd`。后续补齐续页底部重试、身份失败单次重读、键盘焦点、附件及阅读恢复。新版 Web 保留独立实现与验收。产品提交 `6eb027aac6aace19ab621517431d1b9f2eadbc3e` 已推送，原版单文件构建及隔离联调通过。[构建回执](progress/integration-fixes.md#构建回执及发布状态)与[逐项证据](progress/integration-fixes.md)按原报及主线专项分列。当前账号未通过 7002 统一发布入口的账号校验，本次未切换线上服务。

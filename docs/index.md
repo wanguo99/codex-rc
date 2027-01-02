@@ -8,7 +8,7 @@
 
 - [快速开始与部署指南](getting-started.md)：Linux 单文件发行候选、源码开发、systemd、HTTPS、Linux / Windows 接入、日常使用。
 - [FRP 与 Tailscale 远程访问指南](remote-access-guide.md)：官方下载安装、HTTPS、配置示例与连接验证。
-- [前后端并行开发交接](rust-parallel-handoff.md)说明两个开发工作树的分工、接口核对与联调。
+- [前后端并行开发交接](rust-parallel-handoff.md)保留分支开发阶段的分工和接口核对记录。
 - [前端重构进度](progress/frontend.md)按[统一清单](product-inventory/README.md)的 W 号查组件进度、业务归属与专项验证。
 - [历史基线 · 主线 Web 功能清单](web-feature-inventory/README.md)仅供复验，收录主线 `6b5d8622` 的 24 个功能域、7,118 条记录。可按[版本变化](web-feature-inventory/changes.md)、[会话菜单](web-feature-inventory/menu.md)、[接口](web-feature-inventory/api-mapping.md)或[验证证据](web-feature-inventory/verification.md)查阅。
 - [历史增量 · 工作计划改动补充清单](web-feature-inventory/post-6b5d8622.md)单列截至 `4f89a7cf` 的计划操作、目标确认、阶段排序与卸载等待。
@@ -35,7 +35,7 @@
 - [联调工作计划与全量验收方案](progress/frontend-fe13-integration.md)列出四个源码目录的来源、新旧前后端的四组组合、问题复验和收录条件。见[联调 01～10 执行进度](progress/integration.md)。
 - [新版前端 017 复核](progress/frontend-017.md)记录新规则与复验范围。
 - [FE13 前端交付与联调条件](progress/frontend-fe13-delivery.md)列出固定候选、四组结论、目录错投等阻塞项和收录条件。可[按编号查证](progress/frontend-fe13-evidence/README.md)或查看[未关闭问题及复验条件](progress/frontend-fe13-open.tsv)。
-- [FE13 前端开发计划](progress/frontend-fe13.md)列出新旧目录隔离、构建参数和功能验收的 16 个阶段。[前端原始交接稿](https://github.com/wanguo99/codex-rc/blob/90e3a952/docs/progress/frontend-fe13-integration.md)保留当时的四组合验收要求。[FE13 迁移记录](progress/frontend-fe13-baseline.md)保留初版做法，当前按 [Devtool 双前端构建](progress/frontend-fe13-build16.md)执行。
+- [FE13 前端开发计划](progress/frontend-fe13.md)列出新旧目录隔离、构建参数和功能验收的 16 个阶段。[前端原始交接稿](https://github.com/wanguo99/codex-rc/blob/90e3a952/docs/progress/frontend-fe13-integration.md)保留当时的四组合验收要求。[FE13 迁移记录](progress/frontend-fe13-baseline.md)和[双前端构建记录](progress/frontend-fe13-build16.md)供历史复验。
 - [FE13 联调反馈与前端复验](progress/frontend-fe13-feedback.md)按联调问题号记录责任、版本、原始失败与复验命令，包含首条消息刷新、工程文件目的地和验收边界。
 - [前端工作台架构与代码入口](progress/frontend-architecture.md)说明启动装配、会话选择、失效清理及 v2 适配器迁移。复测命令见[前端测试](testing.md#前端)。
 - [联调 019 至 023 主线修复与固定候选](progress/main-023.md)记录 Python 和原版工作台的修复、回归结果、单文件摘要及待复验范围。
@@ -71,7 +71,7 @@
 
 ## 开发与验收
 
-- [同一提交构建四组前后端的联调验收](progress/integration-four-builds.md)列出四组完整测试和打包、INT-006 与 INT-105 复验、许可和收录边界。可查[逐组运行编号与摘要](progress/integration-four-builds-results.json)。
+- [四组合收录与联调验收](progress/integration-four-builds.md)记录 `main` 合并提交 `e0e7dad6` 和待验事项。默认发行组合仍为原版 Web 与 Python。[九次运行与四组产物摘要](progress/integration-four-builds-results.json)对应合并前的 `a290702f`。
 - [Devtool 构建指南](build-framework.md)涵盖首次构建、任务与产物、断网缓存、候选和[四种前后端构建组合](build-framework.md#four-builds)。固定来源和验证步骤见[四组联调](progress/build-matrix.md)。
 - [构建框架专项](progress/build-framework.md)记录原生 Devtool 入口的实施顺序、固定来源和分阶段验收。
 - [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。

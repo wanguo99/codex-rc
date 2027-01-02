@@ -14,7 +14,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > 维护构建可通过[新版托管更新脚本](docs/shared-release.md#manual-patch-update)手动升级到同一主次版本的下一正式补丁。已安装的旧升级脚本需要单独更新。
 
-开发者可以在同一份源码中组合 [Python](backend/) 或 [Rust](docs/rust-rc-server.md) 服务与[原版](frontend/)或[新版 Vue 工作台](rust-frontend/)。[四种构建配置](docs/build-framework.md#four-builds)分别生成独立单文件。现有 Linux 发行流程继续使用 Python 和原版工作台。
+主线已正式收录两套前端和两套后端。开发者可以组合 [Python](backend/) 或 [Rust](docs/rust-rc-server.md) 服务与[原版](frontend/)或[新版 Vue 工作台](rust-frontend/)。[四种构建配置](docs/build-framework.md#four-builds)分别生成独立单文件。默认构建和 Linux 发行继续使用 Python 和原版工作台。各组合的验证范围见[联调验收记录](docs/progress/integration-four-builds.md)。
 
 **试用提示**　Rust 程序版本仍为 0.0.4。请用独立测试账号和状态目录验证，升级前备份完整数据。当前验证范围见[前端交付](docs/progress/frontend-023.md)和[后端交付](docs/progress/backend-023-final.md)。
 
@@ -73,7 +73,7 @@ flowchart LR
     WindowsTUI["Windows Codex CLI"] <--> Windows
 ```
 
-前端采用 Vue 3 / TypeScript，后端采用 Python / FastAPI，通过官方 App Server JSON-RPC 订阅和控制会话。SQLite 保存 RC 的账号、设备登记、授权、加密 SSH 凭据、连接尝试、偏好和操作记录。个人设置和手动上翻的阅读进度使用[独立 SQLite 数据库](docs/architecture-overview.md#personal-state)，默认跨设备同步。后端根据当前 SSH 通道和 Codex 握手提供在线状态，服务重启后重新验证连接。Codex 会话历史继续由共享 App Server 管理。
+默认组合采用原版 Vue 3 / TypeScript 工作台和 Python / FastAPI 服务，通过官方 App Server JSON-RPC 订阅和控制会话。SQLite 保存 RC 的账号、设备登记、授权、加密 SSH 凭据、连接尝试、偏好和操作记录。个人设置和手动上翻的阅读进度使用[独立 SQLite 数据库](docs/architecture-overview.md#personal-state)，默认跨设备同步。后端根据当前 SSH 通道和 Codex 握手提供在线状态，服务重启后重新验证连接。Codex 会话历史继续由共享 App Server 管理。
 
 会话写操作由后端执行服务统一复核授权、按操作 ID 防止重复执行，并记录结果供页面核对。 [架构说明](docs/architecture-overview.md)
 
