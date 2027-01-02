@@ -292,7 +292,7 @@ impl Stream {
             let Some(l) = app.hub.current(&t)? else {
                 continue;
             };
-            if version.epoch != l.epoch || t.binding.check(&app.cfg, &user.id).is_err() {
+            if version.epoch != l.epoch || t.binding.check(&app.cfg).is_err() {
                 continue;
             }
             versions[&t.id] = json!(version);

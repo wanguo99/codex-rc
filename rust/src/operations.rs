@@ -677,7 +677,7 @@ impl Dispatch {
         self.current()?;
         self.app.journal.ensure_healthy()?;
         let t = targets::lookup(db, &self.user, &self.l.target.id).await?;
-        t.binding.check(&self.app.cfg, &self.user.id)?;
+        t.binding.check(&self.app.cfg)?;
         if !self.l.matches(&t) || t.manually_offline() {
             return Err(STALE);
         }

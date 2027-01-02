@@ -147,7 +147,7 @@ pub(super) async fn admit(
         if !current.same_manual_admission(&target) {
             return Err(STALE);
         }
-        current.binding.check(&app.cfg, &user.id)?;
+        current.binding.check(&app.cfg)?;
         target = current;
     } else {
         authorize(app, user, &target, mode).await?;

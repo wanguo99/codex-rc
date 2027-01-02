@@ -67,7 +67,7 @@ def rust_http():
                 verify_public(client, Path("/work/assets-manifest.json"))
 
 
-async def paired_service(executable):
+async def paired_service(executable, role):
     """Exercise one shared Thread with two authenticated Web clients and a synthetic SSH host."""
     import asyncio
     from pathlib import Path
@@ -80,29 +80,13 @@ async def paired_service(executable):
         PIN_SETTING,
         SOCKET,
         TURN,
-        Fixture,
+        PairedFixture,
+        create_operator,
         eventually,
         login,
         success,
         workbench,
     )
-
-    class PairedFixture(Fixture):
-        primary = None
-        history = None
-
-        async def rpc(self, ws, method, params):
-            if method == "initialize":
-                if self.primary is None:
-                    self.primary = ws
-                    assert params["capabilities"] == {"experimentalApi": True, "requiredHumanApproval": True}
-                else:
-                    assert params["capabilities"] == {"experimentalApi": True}
-                    self.history = ws
-                    return {"userAgent": "synthetic/history"}
-            if ws is not self.primary:
-                assert method in {"account/read", "thread/turns/list", "thread/items/list", "thread/read"}
-            return await super().rpc(ws, method, params)
 
     async def event(ws, kind):
         async with asyncio.timeout(10):
@@ -123,8 +107,16 @@ async def paired_service(executable):
         root = parent / "isolated"
         async with PairedFixture(parent).listen() as host:
             with start(executable, profile) as initial:
-                password = auth_check(url, root, initial)
-                async with login(url, root, password) as first, login(url, root, password) as peer:
+                admin_password = auth_check(url, root, initial)
+                username = "operator"
+                password = await create_operator(url, root, admin_password, username, role)
+                async with (
+                    login(url, root, password, username) as first,
+                    login(url, root, password, username) as peer,
+                    login(url, root, admin_password) as creator,
+                ):
+                    view = success(await first.get("auth/session"))
+                    assert view["user"]["platformRole"] == role and not view["mustChangePassword"]
                     host.write_pin(False)
                     denied = await first.post(ENROLL, json=host.enrollment())
                     # The enrollment endpoint maps a host pin conflict to HTTP_409.
@@ -139,6 +131,8 @@ async def paired_service(executable):
                     )
                     assert host.commands[0] == "/usr/bin/id -u"
                     tid = value["targetId"]
+                    assert not success(await creator.get("targets"))["items"]
+                    assert (await creator.get(f"targets/{tid}/status")).status_code == 404
                     path = f"targets/{tid}/threads/{ACTIVE}/interactions"
                     epoch = value["connectionEpoch"]
                     clients = (first, peer)
@@ -184,7 +178,8 @@ async def paired_service(executable):
                     assert host.primary is not None and host.history is not None
                     assert [p["threadId"] for p in host.calls("thread/resume")] == [ACTIVE]
     print(
-        "PASS SSH pin rejection before authentication, two WSS clients, active Thread, live delta and remote approval resolution"
+        f"PASS {role}: SSH pin rejection before authentication, workspace isolation, two WSS clients, "
+        "active Thread, live delta and remote approval resolution"
     )
 
 
@@ -193,4 +188,5 @@ if __name__ == "__main__":
     from pathlib import Path
 
     rust_http()
-    asyncio.run(paired_service(Path("/work/service")))
+    for role in ("admin", "user"):
+        asyncio.run(paired_service(Path("/work/service"), role))

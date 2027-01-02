@@ -18,9 +18,9 @@ ssh_direct_only = true
 # windows_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.windows"
 # macos_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.macos"
 
-# 仅接入启动 RC 的系统账号时，需要同时填写以下三项。
-# owner 填获授权 Web 用户的 UUID，endpoint 在本机对应平台文件中固定。
-# self_ssh_owner_user_id = "00000000-0000-0000-0000-000000000000"
+# 管理员与普通用户分别使用自己的 SSH 凭据，无需指定 RC 账号。
+# Linux 的 ssh_direct_only=true 使用本机系统公钥、127.0.0.1:22 和标准 Codex Socket。
+# 如需指定其他可信本机端点或固定 Socket，请成对填写下列两项。
 # self_ssh_endpoint = "127.0.0.1:22"
 # Windows 用 windows-default，macOS 用 macos-default，Linux 用固定绝对 Socket 路径。
 # self_ssh_socket = "windows-default"

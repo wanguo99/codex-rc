@@ -85,6 +85,8 @@ def build_services(config: ServerConfig, *, require_bootstrap: bool) -> ServiceC
         local_guard = DirectSSHHosts(
             {("127.0.0.1", 22): loopback} if loopback else {}, local_addresses=local_addresses
         )
+    elif local_guard is None and sys.platform == "linux":
+        local_guard = DirectSSHHosts(config.ssh_hosts, local_addresses=local_addresses)
     remote_guard = None
     if sys.platform == "win32":
         remote_guard = RemoteOnlySSHHosts(

@@ -64,7 +64,6 @@ class WindowsRemotePolicyTests(unittest.TestCase):
 
     def test_linux_self_ssh_grant_cannot_enable_local_targets_on_windows(self):
         configuration = {
-            "CODEX_RC_SELF_SSH_OWNER_USER_ID": "00000000-0000-4000-8000-000000000001",
             "CODEX_RC_SELF_SSH_ENDPOINT": "127.0.0.1",
             "CODEX_RC_SELF_SSH_SOCKET": "/fixture/app-server-control.sock",
         }

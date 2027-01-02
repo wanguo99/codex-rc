@@ -1,6 +1,7 @@
 """SSH-only Codex RC: local records are inert and same-account access requires SSH."""
 
 import asyncio
+from dataclasses import replace
 from hashlib import sha256
 import os
 from os import geteuid
@@ -8,6 +9,7 @@ import pwd
 import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from time import time
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -17,10 +19,12 @@ import httpx
 from browser_client import AsyncBrowserClient
 import asyncssh
 
+from codex_rc.config_file import read_config_file
 from codex_rc.server.config import ServerConfig, SelfSSHConfig
 from codex_rc.server.repository import StateRepository, SCHEMA_VERSION
 from codex_rc.server.registry import TargetRegistry
 from codex_rc.server.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.trusted_hosts import DirectSSHHosts
 from codex_rc.server.web import create_app
 from browser_client import COOKIE
 from codex_rc.domain import Conflict
@@ -274,7 +278,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
             restored.windows_key((endpoint["address"], 22)), key.export_public_key().decode().strip()
         )
 
-    async def test_ssh_does_not_implicitly_grant_service_account(self):
+    async def test_service_ssh_without_trusted_local_configuration_is_rejected(self):
         direct_hosts = self.runtime.registry.direct_hosts
         registry = TargetRegistry(self.repo, direct_hosts=direct_hosts)
         identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
@@ -286,9 +290,112 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Conflict):
             registry.check_enrollment(identity, binding)
 
-    async def test_explicit_self_ssh_grant_is_owner_pin_and_socket_scoped(self):
-        from dataclasses import replace
+    async def test_both_roles_enroll_through_the_same_alias_with_independent_targets(self):
+        endpoint = ("127.0.0.1", 22)
+        username = pwd.getpwuid(geteuid()).pw_name
+        alias = self.socket.with_name("approved.sock")
+        alias.symlink_to(self.socket)
+        body = dict(address=endpoint[0], port=endpoint[1], linuxUser=username, label="SSH fixture")
+        seen = []
 
+        def transport(binding, credential, *, authorize_start):
+            authorize_start()
+            seen.append((binding.socket_path, binding.service_uid))
+            return FakeWire("Self SSH enrollment")
+
+        async def enroll(client):
+            credential = dict(method="password", password="fixture", operationId=str(uuid4()))
+            return await client.post("/api/v2/enroll-ssh", json=dict(body, credential=credential))
+
+        self.runtime.transport_factory = transport
+        with patch.object(self.runtime.registry, "self_ssh", SelfSSHConfig(endpoint, alias)):
+            targets = []
+            for client, other in ((self.a, self.b), (self.b, self.a)):
+                result = await enroll(client)
+                self.assertEqual(result.status_code, 201, result.text)
+                binding = result.json()["binding"]
+                self.assertEqual(binding["socketPath"], str(alias))
+                targets.append(binding["targetId"])
+                self.assertEqual((await other.get(f"/api/v2/targets/{targets[-1]}")).status_code, 404)
+            self.assertNotEqual(*targets)
+            self.assertEqual(seen, [(str(self.socket), geteuid())] * 2)
+
+    async def test_remote_same_login_keeps_its_own_default_socket(self):
+        username = pwd.getpwuid(geteuid()).pw_name
+        registry = self.runtime.registry
+        grant = SelfSSHConfig(("127.0.0.1", 22), self.socket)
+        key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip()
+        remote = ("192.0.2.9", 22)
+
+        def transport(binding, credential, *, authorize_start):
+            authorize_start()
+            self.assertIsNone(binding.service_uid)
+            self.assertEqual(
+                binding.socket_path, f"/home/{username}/.codex/app-server-control/app-server-control.sock"
+            )
+            return FakeWire("Remote SSH enrollment")
+
+        self.runtime.transport_factory = transport
+        with (
+            patch.object(registry, "self_ssh", grant),
+            patch.dict(registry.direct_hosts.pins, {remote: key}),
+        ):
+            result = await self.b.post(
+                "/api/v2/enroll-ssh",
+                json=dict(
+                    address=remote[0],
+                    port=remote[1],
+                    linuxUser=username,
+                    label="Remote fixture",
+                    credential=dict(method="password", password="fixture", operationId=str(uuid4())),
+                ),
+            )
+            self.assertEqual(result.status_code, 201, result.text)
+
+    async def test_manual_service_account_distinguishes_local_and_remote_same_name(self):
+        direct = self.runtime.registry.direct_hosts
+        identity = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+        account = pwd.getpwuid(geteuid())
+        endpoint = ("127.0.0.1", 22)
+        binding = ApprovedSSHBinding(*endpoint, account.pw_name, str(self.socket), direct.get(endpoint))
+        authorized = TargetRegistry(
+            self.repo, direct_hosts=direct, self_ssh=SelfSSHConfig(endpoint, self.socket)
+        )
+        target = authorized.enroll_verified(identity, "Verified", binding, str(uuid4()))
+        manual = TargetRegistry(self.repo)
+        with self.assertRaises(Conflict):
+            manual.resolve(identity, target)
+        with self.assertRaisesRegex(ValueError, "ssh_direct_only"):
+            manual.approve(identity.user_id, "Local", binding)
+        with (
+            patch.object(pwd, "getpwnam", return_value=account),
+            self.assertRaisesRegex(ValueError, "ssh_direct_only"),
+        ):
+            manual.approve(identity.user_id, "UID alias", replace(binding, username="fixture-alias"))
+        remote = replace(binding, address="192.0.2.9")
+        lan = TargetRegistry(self.repo, local_guard=DirectSSHHosts({}, local_addresses=[remote.address]))
+        with self.assertRaisesRegex(ValueError, "ssh_direct_only"):
+            lan.approve(identity.user_id, "LAN", remote)
+        with patch(
+            "codex_rc.server.registry.load_system_loopback_key", return_value=binding.host_public_key
+        ) as local_key:
+            with self.assertRaisesRegex(ValueError, "ssh_direct_only"):
+                manual.approve(identity.user_id, "Key alias", remote)
+            remote = replace(
+                remote,
+                host_public_key=asyncssh.generate_private_key("ssh-ed25519")
+                .export_public_key()
+                .decode()
+                .strip(),
+            )
+            approval = manual.approve(identity.user_id, "Remote", remote)
+            remote_id = manual.claim(identity, approval)
+            local_key.return_value = None
+            self.assertEqual(manual.resolve(identity, remote_id), remote)
+            self.assertEqual(manual.approve(identity.user_id, "Remote", remote), approval)
+        self.assertEqual(authorized.resolve(identity, target).service_uid, geteuid())
+
+    async def test_service_ssh_requires_pinned_endpoint_and_verified_socket(self):
         direct_hosts = self.runtime.registry.direct_hosts
         identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
         other = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
@@ -299,10 +406,11 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         binding = ApprovedSSHBinding(
             *endpoint, pwd.getpwuid(geteuid()).pw_name, str(alias), direct_hosts.get(endpoint)
         )
-        grant = SelfSSHConfig(identity.user_id, endpoint, alias)
+        grant = SelfSSHConfig(endpoint, alias)
         registry = TargetRegistry(self.repo, direct_hosts=direct_hosts, self_ssh=grant)
-        with self.assertRaises(Conflict):
-            registry.check_enrollment(other, binding)
+        self.assertIsNone(registry.check_enrollment(other, binding))
+        with self.assertRaises(PermissionError):
+            registry.check_enrollment(replace(identity, workspace_id=other.workspace_id), binding)
         with self.assertRaises(Conflict):
             registry.check_enrollment(identity, replace(binding, socket_path=str(socket)))
         with self.assertRaises(Conflict):
@@ -312,8 +420,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         # the transport, not the persisted original binding or ownership.
         target = registry.enroll_verified(identity, "Fixture self SSH", binding, str(uuid4()))
         resolved = registry.resolve(identity, target)
-        self.assertFalse(registry.terminal_restricted(resolved, identity))
-        self.assertTrue(registry.terminal_restricted(resolved, other))
+        self.assertEqual(resolved.service_uid, geteuid())
         self.assertEqual(resolved.socket_path, str(socket))
         with self.assertRaises(KeyError):
             registry.resolve(other, target)
@@ -342,22 +449,69 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             TargetRegistry(self.repo, self_ssh=grant)
 
-    async def test_self_ssh_configuration_requires_all_fields(self):
-        with patch.dict(os.environ, {"CODEX_RC_SELF_SSH_OWNER_USER_ID": self.viewer["id"]}, clear=True):
-            with self.assertRaises(ValueError):
+    async def test_service_ssh_configuration_rejects_retired_owner_and_partial_overrides(self):
+        with self.assertRaisesRegex(ValueError, "loopback"):
+            SelfSSHConfig(("192.0.2.2", 22), self.socket)
+        override = {"CODEX_RC_SELF_SSH_ENDPOINT": "127.0.0.1", "CODEX_RC_SELF_SSH_SOCKET": str(self.socket)}
+        for key, value in override.items():
+            with (
+                patch.dict(os.environ, {key: value}, clear=True),
+                self.assertRaisesRegex(ValueError, "together"),
+            ):
                 SelfSSHConfig.from_env()
-        with patch.dict(
-            os.environ,
-            {
-                "CODEX_RC_SELF_SSH_OWNER_USER_ID": self.viewer["id"],
-                "CODEX_RC_SELF_SSH_ENDPOINT": "127.0.0.1",
-                "CODEX_RC_SELF_SSH_SOCKET": str(self.socket),
-            },
-            clear=True,
-        ):
+        with patch.dict(os.environ, override, clear=True):
             grant = SelfSSHConfig.from_env()
-            self.assertEqual(grant.owner, self.viewer["id"])
             self.assertEqual(grant.endpoint, ("127.0.0.1", 22))
+            self.assertEqual(grant.socket, self.socket)
+            with patch.dict(os.environ, {"CODEX_RC_SELF_SSH_OWNER_USER_ID": self.viewer["id"]}):
+                with self.assertRaisesRegex(ValueError, "Remove CODEX_RC_SELF_SSH_OWNER_USER_ID"):
+                    SelfSSHConfig.from_env()
+        profile = self.socket.with_name("legacy.toml")
+        profile.write_text(f'self_ssh_owner_user_id="{self.viewer["id"]}"\n')
+        with self.assertRaisesRegex(ValueError, "Remove self_ssh_owner_user_id"):
+            read_config_file(profile)
+
+    async def test_linux_direct_service_default_requires_system_pin_and_uses_passwd_home(self):
+        root = self.socket.parent
+        for name, data in (("tls.crt", b"cert"), ("tls.key", b"key"), ("session-key", b"k" * 32)):
+            (root / name).write_bytes(data)
+            (root / name).chmod(0o600)
+        endpoint = ("127.0.0.1", 22)
+        pin = self.runtime.registry.direct_hosts.get(endpoint)
+        identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
+        username = pwd.getpwuid(geteuid()).pw_name
+        home = root / "service"
+        alias = home / ".codex/app-server-control/app-server-control.sock"
+        alias.parent.mkdir(parents=True, mode=0o700)
+        alias.symlink_to(self.socket)
+        account = SimpleNamespace(pw_name=username, pw_uid=geteuid(), pw_dir=str(home))
+        env = dict(CODEX_RC_CENTRAL_DIR=str(root), CODEX_RC_SSH_DIRECT_ONLY="1", HOME=str(root))
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("codex_rc.server.config.load_system_loopback_key", return_value=None) as host_key,
+            patch.object(pwd, "getpwuid", return_value=account),
+        ):
+            self.assertIsNone(ServerConfig.from_env().self_ssh)
+            host_key.return_value = pin
+            config = ServerConfig.from_env()
+            self.assertEqual(config.ssh_hosts[endpoint], pin)
+            self.assertEqual(config.self_ssh.socket, alias)
+            registry = TargetRegistry(
+                self.repo, direct_hosts=self.runtime.registry.direct_hosts, self_ssh=config.self_ssh
+            )
+            binding = ApprovedSSHBinding(
+                *endpoint, username, registry.enrollment_socket(endpoint, username), pin
+            )
+            self.assertEqual(binding.socket_path, str(alias))
+            self.assertIsNone(registry.check_enrollment(identity, binding))
+            self.assertEqual(registry.transport_binding(binding).socket_path, str(self.socket))
+            with patch.dict(os.environ, {"CODEX_RC_SSH_DIRECT_ONLY": "0"}):
+                self.assertIsNone(ServerConfig.from_env().self_ssh)
+            with patch.dict(
+                os.environ,
+                {"CODEX_RC_SELF_SSH_ENDPOINT": "127.0.0.1", "CODEX_RC_SELF_SSH_SOCKET": str(self.socket)},
+            ):
+                self.assertEqual(ServerConfig.from_env().self_ssh.socket, self.socket)
 
     async def test_native_self_ssh_socket_can_appear_after_rc_start(self):
         direct_hosts = self.runtime.registry.direct_hosts
@@ -370,7 +524,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
             *endpoint, pwd.getpwuid(geteuid()).pw_name, str(alias), direct_hosts.get(endpoint)
         )
         with patch("codex_rc.server.config._CODEX_DAEMON_ROOT", root):
-            grant = SelfSSHConfig(identity.user_id, endpoint, alias)
+            grant = SelfSSHConfig(endpoint, alias)
         registry = TargetRegistry(self.repo, direct_hosts=direct_hosts, self_ssh=grant)
         with self.assertRaisesRegex(Conflict, "Socket 尚未就绪"):
             registry.check_enrollment(identity, binding)
@@ -389,8 +543,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
             native.listen()
             physical.chmod(0o600)
             alias.symlink_to(physical)
-            with self.assertRaisesRegex(Conflict, "同账号 SSH 授权"):
-                registry.check_enrollment(other, binding)
+            self.assertIsNone(registry.check_enrollment(other, binding))
             self.assertIsNone(registry.check_enrollment(identity, binding))
             target = registry.enroll_verified(identity, "Late native fixture", binding, str(uuid4()))
             self.assertEqual(registry.resolve(identity, target).socket_path, str(physical))
@@ -423,7 +576,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
             root,
             ssh_hosts=direct.pins,
             ssh_direct_only=True,
-            self_ssh=SelfSSHConfig(owner.user_id, ("127.0.0.1", 22), alias),
+            self_ssh=SelfSSHConfig(("127.0.0.1", 22), alias),
         )
         app = create_app(config)
         runtime = app.state.connections

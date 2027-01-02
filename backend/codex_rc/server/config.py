@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import secrets
 import sys
@@ -9,17 +10,18 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
-from uuid import UUID
 
 from ..message_limits import MessageLimits
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
 from ..platform import host
 from ..config_file import validate_environment
+from .ssh_connector import LINUX_DEFAULT_SOCKET_SUFFIX
 from .trusted_hosts import load_system_loopback_key, load_trusted_hosts, parse_endpoint
 
 
 _CODEX_DAEMON_ROOT = Path("/tmp")
+_SYSTEM_SSH_ENDPOINT = ("127.0.0.1", 22)
 private_file = host.private_file
 validate_private_dir = host.validate_private_dir
 
@@ -64,21 +66,21 @@ def listen_from_env():
 
 @dataclass(frozen=True)
 class SelfSSHConfig:
-    """An explicit owner, endpoint and fixed service-owned Socket via SSH."""
+    """A pinned loopback endpoint and fixed service-owned Socket via SSH."""
 
-    owner: str
     endpoint: tuple[str, int]
     socket: Path
     canonical_socket: Path = field(init=False)
     late_native_socket: Path | None = field(init=False, default=None)
 
     def __post_init__(self):
-        if str(UUID(self.owner)) != self.owner or not self.socket.is_absolute():
-            raise ValueError("Self SSH requires an explicit Web user UUID and absolute Socket.")
         address, port = self.endpoint
-        if parse_endpoint(f"[{address}]:{port}") != self.endpoint:
-            raise ValueError("Invalid Self SSH endpoint.")
-        if self.socket == Path("/") or ".." in self.socket.parts:
+        if (
+            parse_endpoint(f"[{address}]:{port}") != self.endpoint
+            or not ipaddress.ip_address(address).is_loopback
+        ):
+            raise ValueError("Self SSH requires a loopback endpoint.")
+        if not self.socket.is_absolute() or self.socket == Path("/") or ".." in self.socket.parts:
             raise ValueError("Invalid Self SSH Socket.")
         if (self.socket.parent.name, self.socket.name) == ("app-server-control", "app-server-control.sock"):
             try:
@@ -96,18 +98,30 @@ class SelfSSHConfig:
 
     @classmethod
     def from_env(cls):
-        owner = os.environ.get("CODEX_RC_SELF_SSH_OWNER_USER_ID")
+        validate_environment()
         endpoint = os.environ.get("CODEX_RC_SELF_SSH_ENDPOINT")
         socket = os.environ.get("CODEX_RC_SELF_SSH_SOCKET")
-        if not any((owner, endpoint, socket)):
+        if endpoint is None and socket is None:
             return None
-        if not all((owner, endpoint, socket)):
-            raise ValueError(
-                "Configure self_ssh_owner_user_id, self_ssh_endpoint and self_ssh_socket together."
-            )
+        if not endpoint or not socket:
+            raise ValueError("Configure self_ssh_endpoint and self_ssh_socket together.")
         if sys.platform == "win32":
             raise ValueError("The Windows controller requires independently verified remote SSH targets.")
-        return cls(owner, parse_endpoint(endpoint), Path(socket))
+        return cls(parse_endpoint(endpoint), Path(socket))
+
+    @classmethod
+    def linux_default(cls):
+        """Capture the system account's standard alias, independent of HOME and Web identity."""
+        import pwd
+
+        try:
+            home = Path(pwd.getpwuid(os.geteuid()).pw_dir)
+            if not home.is_absolute() or home == Path("/"):
+                return None
+            return cls(_SYSTEM_SSH_ENDPOINT, home / LINUX_DEFAULT_SOCKET_SUFFIX.lstrip("/"))
+        except (KeyError, OSError, RuntimeError, ValueError):
+            # An unavailable local account or unsafe alias must not disable remote SSH.
+            return None
 
 
 @dataclass(frozen=True)
@@ -200,8 +214,11 @@ class ServerConfig:
         hosts = os.environ.get("CODEX_RC_SSH_KNOWN_HOSTS")
         windows_hosts = os.environ.get("CODEX_RC_WINDOWS_SSH_KNOWN_HOSTS")
         pins = load_trusted_hosts(Path(hosts).expanduser()) if hosts else {}
+        self_ssh = SelfSSHConfig.from_env()
         if sys.platform != "win32" and direct and (loopback := load_system_loopback_key()):
-            pins["127.0.0.1", 22] = loopback
+            pins[_SYSTEM_SSH_ENDPOINT] = loopback
+            if sys.platform == "linux" and self_ssh is None:
+                self_ssh = SelfSSHConfig.linux_default()
         return cls(
             directory / "central.sqlite3",
             read_key(directory / "session-key"),
@@ -218,7 +235,7 @@ class ServerConfig:
             initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
             message_limits=MessageLimits.from_env(),
             audit_policy=AuditPolicy.from_env(),
-            self_ssh=SelfSSHConfig.from_env(),
+            self_ssh=self_ssh,
             ssh_direct_only=direct,
             ssh_user_known_hosts=Path.home() / ".ssh/known_hosts"
             if direct and sys.platform != "win32"

@@ -113,7 +113,7 @@ pub(super) async fn configure(
     // Network waits must not prevent another device from disabling recovery.
     let proof = if form.policy == "enabled" {
         let t = targets::get(&app, &user, &target).await?;
-        t.binding.check(&app.cfg, &user.id)?;
+        t.binding.check(&app.cfg)?;
         let live = app.hub.current(&t)?.ok_or(OFFLINE)?;
         live.identity().await.map_err(|_| IDENTITY)?;
         Some((live.epoch.clone(), t))
@@ -133,7 +133,7 @@ pub(super) async fn configure(
     }
     let mut grant = t.recovery.clone();
     if let Some((epoch, original)) = &proof {
-        t.binding.check(&app.cfg, &user.id)?;
+        t.binding.check(&app.cfg)?;
         if live.as_ref().is_none_or(|l| l.epoch != *epoch)
             || t.operation != original.operation
             || !t.same_recovery_grant(original)

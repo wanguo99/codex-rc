@@ -163,7 +163,7 @@ codex-rc revoke-target APPROVAL_ID
 
 ## 开发与运行
 
-完整安装与 Linux / Windows 接入步骤参见 [快速开始](getting-started.md)。本机也使用 SSH；同服务 Linux 账号须满足 [显式同账号 SSH 授权](central-local-target.md)。升级前备份配置并移除旧 `local_enabled`、`local_owner_user_id`、`local_socket`、`local_session_db`、`local_thread_allowlist` 及相应环境变量；这些设置将被拒绝。历史本机目标记录留在数据库，仅作回退及审计，不再列出或允许连接，不自动转换成 SSH 授权。
+完整安装与 Linux / Windows 接入步骤参见 [快速开始](getting-started.md)。本机使用 [SSH 身份核验](central-local-target.md)。旧配置中如有 `self_ssh_owner_user_id` 或 `CODEX_RC_SELF_SSH_OWNER_USER_ID`，请先审查共享 SSH 账号的访问范围并移除旧项，新版会拒绝启动以提示处理。升级前备份配置并移除旧 `local_enabled`、`local_owner_user_id`、`local_socket`、`local_session_db`、`local_thread_allowlist` 及相应环境变量；这些设置将被拒绝。历史本机目标记录留在数据库，仅作回退及审计，不再列出或允许连接，不自动转换成 SSH 授权。
 
 ## TOML 启动配置
 

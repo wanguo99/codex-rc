@@ -133,7 +133,7 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 ## 3. 本机 SSH 接入
 
-本机和远程 Linux 采用同一 SSH 接入方式：启用目标机 OpenSSH Server，核验主机公钥，以实际运行 Codex 的 Linux 用户认证，使用固定目标控制 Socket。可以登记已核验的回环 SSH 地址；同服务 Linux 账号需要部署者额外配置 [显式同账号 SSH 授权](central-local-target.md)。不再提供直接打开本机 Unix Socket 的选项。
+本机和远程 Linux 采用同一 SSH 接入方式：启用目标机 OpenSSH Server，核验主机公钥，以实际运行 Codex 的 Linux 用户认证，使用固定目标控制 Socket。管理员和普通用户均可通过[可信本机 SSH 端点](central-local-target.md)接入。RC 账号和 SSH 账号的用户名可以不同。不再提供直接打开本机 Unix Socket 的选项。
 
 ## 4. 连接目标设备
 

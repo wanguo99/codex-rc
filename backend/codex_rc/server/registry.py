@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 from dataclasses import replace
 from pathlib import Path
 from time import time
@@ -14,11 +15,16 @@ import asyncssh
 
 from ..domain import Conflict
 from .connection_attempts import MANUAL_DISCONNECT, is_verified_loss, latest_attempt
-from .trusted_hosts import canonical_host_key
+from .trusted_hosts import DirectSSHHosts, canonical_host_key, load_system_loopback_key
 from .ownership import active_inventory, has_policy
 
 from .repository import MAX_SSH_TARGETS, WebIdentity, StateRepository
-from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
+from .ssh_connector import (
+    ApprovedSSHBinding,
+    LINUX_DEFAULT_SOCKET_SUFFIX,
+    SSHEndpoint,
+    WINDOWS_DEFAULT_SOCKET,
+)
 from .web_identity import authorized_session
 
 SavedRestore = Literal["automatic", "explicit", "recovery"]
@@ -87,29 +93,38 @@ class TargetRegistry:
             "targetId": row["target_id"],
         }
 
-    def has_self_ssh_grant(self, conn, binding, user, workspace):
+    @staticmethod
+    def _service_account(username, *, require_canonical_name=True):
+        import pwd
+
+        try:
+            uid = os.geteuid()
+            return (not require_canonical_name or username == pwd.getpwuid(uid).pw_name) and pwd.getpwnam(
+                username
+            ).pw_uid == uid
+        except KeyError:
+            return False
+
+    def enrollment_socket(self, endpoint, username):
+        """Choose the configured alias only for new enrollments. Never rewrite saved bindings."""
         grant = self.self_ssh
-        if (
-            not grant
-            or user != grant.owner
-            or (binding.address, binding.port) != grant.endpoint
-            or self.canonical_key(binding) not in self.direct_hosts.loopback_keys
-            or not conn.execute(
+        if grant and grant.endpoint == endpoint and self._service_account(username):
+            return str(grant.socket)
+        return f"/home/{username}{LINUX_DEFAULT_SOCKET_SUFFIX}"
+
+    def _eligible_service_account(self, conn, binding, user, workspace):
+        grant = self.self_ssh
+        return bool(
+            grant
+            and (binding.address, binding.port) == grant.endpoint
+            and self.canonical_key(binding) in self.direct_hosts.loopback_keys
+            and self._service_account(binding.username)
+            and conn.execute(
                 """SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id
                    WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND m.workspace_id=?""",
                 (user, workspace),
             ).fetchone()
-        ):
-            return False
-        import pwd
-
-        try:
-            return (
-                binding.username == pwd.getpwuid(os.geteuid()).pw_name
-                and pwd.getpwnam(binding.username).pw_uid == os.geteuid()
-            )
-        except KeyError:
-            return False
+        )
 
     def _verified_self_socket(self, binding):
         grant = self.self_ssh
@@ -162,17 +177,13 @@ class TargetRegistry:
             and not self.direct_hosts.allows_account(binding)
         )
 
-    def terminal_restricted(self, binding, owner: WebIdentity) -> bool:
-        """Only the configured Web owner may use a verified service-account binding."""
-        return self.uses_self_socket(binding) and owner.user_id != self.self_ssh.owner
-
     def transport_binding(self, binding):
         # Only called after policy_socket has verified the owner, pin and exact
         # configured alias. Never let an alias redirect the live transport.
         if self.uses_self_socket(binding):
             if (socket := self._verified_self_socket(binding)) is None:
-                raise Conflict("服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
-            return replace(binding, socket_path=str(socket))
+                raise Conflict("本机 SSH 账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
+            return replace(binding, socket_path=str(socket), service_uid=os.geteuid())
         return binding
 
     def policy_socket(self, conn, binding, user, workspace):
@@ -204,14 +215,20 @@ class TargetRegistry:
                 raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
             allowed = self.direct_hosts.allows_account(binding)
             if not allowed:
-                if not self.has_self_ssh_grant(conn, binding, user, workspace):
-                    raise Conflict("服务账号的 Codex 仅向获得明确同账号 SSH 授权的用户开放。")
+                if not self._eligible_service_account(conn, binding, user, workspace):
+                    raise Conflict("无法核验本机 SSH 账号，请核对回环地址、可信主机公钥和 SSH 用户名。")
                 if self._verified_self_socket(binding) is None:
-                    raise Conflict("服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
+                    raise Conflict("本机 SSH 账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
+        elif sys.platform == "linux" and self._service_account(
+            binding.username, require_canonical_name=False
+        ):
+            # Manual approvals cannot substitute for the pinned service Socket.
+            # A matching login (including a UID alias) alone says nothing about a remote host.
+            guard = self.local_guard or DirectSSHHosts({})
+            if guard.is_local(binding) or key == load_system_loopback_key():
+                raise ValueError("本机 SSH 账号与 RC 进程同 UID 时须启用 ssh_direct_only 并核验固定 Socket。")
         inventory = active_inventory(conn)
         if not inventory:
-            if self.direct_hosts is not None:
-                return None
             return None
         status, _, owner = inventory.assess(binding, user, workspace)
         if status != "confirmed":
@@ -557,16 +574,10 @@ class TargetRegistry:
             else:
                 self.require_active(conn, identity)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))
-            if (
-                self.direct_hosts is not None
-                or binding.windows
-                or self.windows_hosts
-                or self.remote_guard is not None
-            ):
-                try:
-                    self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
-                except ValueError:
-                    raise Conflict("SSH 主机信任配置已变化，请核对当前公钥。") from None
+            try:
+                self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
+            except ValueError:
+                raise Conflict("SSH 主机信任配置已变化，请核对当前公钥。") from None
             return self.transport_binding(binding)
 
     def revoke(self, approval_id: str) -> None:

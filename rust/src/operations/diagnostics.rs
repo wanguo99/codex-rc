@@ -144,7 +144,7 @@ pub(super) async fn snapshot(State(app): State<App>, user: User) -> Api {
         active += usize::from(matches!(state, "online" | "connecting"));
         let trusted = current
             .as_ref()
-            .filter(|_| target.binding.check(&app.cfg, &user.id).is_ok());
+            .filter(|_| target.binding.check(&app.cfg).is_ok());
         let scan = trusted
             .map(|live| {
                 let listening = app

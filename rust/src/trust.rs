@@ -9,7 +9,7 @@ pub(crate) use learned::Learned;
 mod sources;
 use crate::{
     auth::User,
-    config::{Config, SelfGrant, endpoint},
+    config::{Config, ServiceSsh, endpoint},
     platform,
     store::id,
     web::{Api, App, BAD, BUSY, DENIED, Fault, INTERNAL, STALE},
@@ -29,6 +29,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+const LINUX_CONTROL: &str = ".codex/app-server-control/app-server-control.sock";
+#[cfg(target_os = "linux")]
+const LOCAL_SSH: SocketAddr = SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 22);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Os {
@@ -45,9 +49,7 @@ impl Os {
     }
     pub fn socket(self, login: &str) -> String {
         match self {
-            Self::Linux => {
-                format!("/home/{login}/.codex/app-server-control/app-server-control.sock")
-            }
+            Self::Linux => format!("/home/{login}/{LINUX_CONTROL}"),
             Self::Windows => "windows-default".into(),
             Self::Macos => "macos-default".into(),
         }
@@ -136,29 +138,55 @@ fn configured(cfg: &Config) -> Result<HashMap<SocketAddr, Pin>> {
     }
     #[cfg(target_os = "linux")]
     if let Some(pin) = &cfg.sources.system {
-        let loopback = SocketAddr::from(([127, 0, 0, 1], 22));
         ensure!(
-            pins.get(&loopback).is_none_or(|p| p.os == Os::Linux),
+            pins.get(&LOCAL_SSH).is_none_or(|p| p.os == Os::Linux),
             "Local Linux SSH cannot use a proxy platform"
         );
-        pins.insert(loopback, pin.clone());
+        pins.insert(LOCAL_SSH, pin.clone());
     }
     Ok(pins)
 }
+
+#[cfg(target_os = "linux")]
+fn service_socket(
+    service: &mut Option<ServiceSsh>,
+    sources: &mut Sources,
+    home: impl FnOnce() -> Result<std::path::PathBuf>,
+) -> Result<()> {
+    if let Some(explicit) = service {
+        sources.control = Some(platform::SelfSocket::capture(Path::new(&explicit.socket))?);
+    } else if sources.system.is_some()
+        && let Ok(home) = home()
+        && home.is_absolute()
+        && home.parent().is_some()
+        && let Ok(socket) = home.join(LINUX_CONTROL).into_os_string().into_string()
+        && crate::config::valid_socket_path(&socket)
+        && let Ok(control) = platform::SelfSocket::capture(Path::new(&socket))
+    {
+        // Automatic access is confined to the system-pinned endpoint. A
+        // missing local identity or unsafe path cannot disable other targets.
+        *service = Some(ServiceSsh {
+            endpoint: LOCAL_SSH,
+            socket,
+        });
+        sources.control = Some(control);
+    }
+    Ok(())
+}
+
 pub fn validate(cfg: &mut Config) -> Result<()> {
     #[cfg(target_os = "linux")]
     if cfg.direct_only {
         cfg.sources = Sources::load()?;
-        cfg.sources.control = cfg
-            .own
-            .as_ref()
-            .map(|grant| platform::SelfSocket::capture(Path::new(&grant.socket)))
-            .transpose()?;
+        service_socket(&mut cfg.service_ssh, &mut cfg.sources, || {
+            Ok(platform::service_account()?.1)
+        })?;
     }
     let pins = configured(cfg)?;
-    if let Some(grant) = &cfg.own {
+    if let Some(service) = &cfg.service_ssh {
         ensure!(
-            pins.get(&grant.endpoint).is_some_and(|pin| pin.os.native()),
+            pins.get(&service.endpoint)
+                .is_some_and(|pin| pin.os.native()),
             "Self SSH needs the native OS and a configured loopback pin"
         );
     }
@@ -322,7 +350,7 @@ impl Binding {
     }
     /// Evaluate local access only after the endpoint and OS have been
     /// checked. The effective SSH identity is checked again on the wire.
-    fn authorize_local(&self, grant: Option<&SelfGrant>, owner: &str, own: bool) -> Api<bool> {
+    fn authorize_local(&self, service: Option<&ServiceSsh>, own: bool) -> Api<bool> {
         if !self.addr.ip().is_loopback() && (own || self.pin.os != Os::Linux) {
             return Err(DENIED);
         }
@@ -333,14 +361,12 @@ impl Binding {
                 Ok(false)
             };
         }
-        if !grant
-            .is_some_and(|g| g.endpoint == self.addr && g.owner == owner && g.socket == self.socket)
-        {
+        if !service.is_some_and(|s| s.endpoint == self.addr && s.socket == self.socket) {
             return Err(DENIED);
         }
         Ok(true)
     }
-    pub fn check(&self, cfg: &Config, owner: &str) -> Api<bool> {
+    pub fn check(&self, cfg: &Config) -> Api<bool> {
         // In manual Linux deployments without a configured trust source,
         // the immutable owner-approved record carries its own Ed25519 pin.
         // Web enrollment still requires existing() or a first-use proof
@@ -372,10 +398,10 @@ impl Binding {
             }
             let own = platform::is_own_user(&self.login).map_err(|_| DENIED)?;
             #[cfg(target_os = "linux")]
-            if own && !platform::canonical_user(&self.login).map_err(|_| DENIED)? {
+            if own && platform::service_account().map_err(|_| DENIED)?.0 != self.login {
                 return Err(DENIED);
             }
-            self.authorize_local(cfg.own.as_ref(), owner, own)?
+            self.authorize_local(cfg.service_ssh.as_ref(), own)?
         } else {
             false
         };
@@ -457,19 +483,15 @@ pub fn approve(
         approved_path: None,
         login: name,
     };
-    if let Some(grant) = app
-        .cfg
-        .own
-        .as_ref()
-        .filter(|g| g.endpoint == addr && g.owner == user.id)
+    if let Some(service) = app.cfg.service_ssh.as_ref().filter(|s| s.endpoint == addr)
         && platform::is_own_user(&binding.login).map_err(|_| DENIED)?
     {
-        binding.socket.clone_from(&grant.socket);
+        binding.socket.clone_from(&service.socket);
         if os == Os::Linux && binding.socket != os.socket(&binding.login) {
             binding.approved_path = Some(binding.socket.clone());
         }
     }
-    binding.check(&app.cfg, &user.id)?;
+    binding.check(&app.cfg)?;
     Ok(binding)
 }
 
@@ -670,16 +692,12 @@ mod tests {
             "/fixture/approved".into(),
         );
         assert!(binding.allowed_socket(false));
-        assert_eq!(binding.authorize_local(None, "user", false), Ok(false));
-        let grant = SelfGrant {
-            owner: "user".into(),
+        assert_eq!(binding.authorize_local(None, false), Ok(false));
+        let service = ServiceSsh {
             endpoint: binding.addr,
             socket: binding.socket.clone(),
         };
-        assert_eq!(
-            binding.authorize_local(Some(&grant), "user", true),
-            Err(DENIED)
-        );
+        assert_eq!(binding.authorize_local(Some(&service), true), Err(DENIED));
         binding.socket.push_str(".changed");
         assert!(!binding.allowed_socket(false));
         binding.socket = "/fixture/../invalid".into();
@@ -687,7 +705,7 @@ mod tests {
         binding.socket = Os::Linux.socket("ordinary");
         assert!(binding.allowed_socket(false));
         binding.pin.os = Os::Windows;
-        assert_eq!(binding.authorize_local(None, "user", false), Err(DENIED));
+        assert_eq!(binding.authorize_local(None, false), Err(DENIED));
         assert!(!binding.allowed_socket(false));
     }
 
@@ -711,7 +729,7 @@ mod tests {
         );
     }
     #[test]
-    fn local_windows_only_allows_the_owner_of_the_starting_user() {
+    fn service_account_requires_the_exact_endpoint_and_socket() {
         for os in [Os::Windows, Os::Macos, Os::Linux] {
             let b = Binding {
                 id: id(),
@@ -724,28 +742,65 @@ mod tests {
                 socket: os.socket("alpha"),
                 approved_path: None,
             };
-            let mut grant = SelfGrant {
-                owner: "owner".into(),
+            let mut service = ServiceSsh {
                 endpoint: b.addr,
                 socket: b.socket.clone(),
             };
-            assert!(b.authorize_local(None, "owner", true).is_err());
-            assert!(b.authorize_local(Some(&grant), "owner", true).unwrap());
-            assert!(b.authorize_local(Some(&grant), "admin", true).is_err());
-            for web_user in ["owner", "other"] {
-                let ordinary = b.authorize_local(Some(&grant), web_user, false);
-                if os == Os::Windows {
-                    assert!(ordinary.is_err());
-                } else {
-                    assert!(!ordinary.unwrap());
-                }
+            assert_eq!(b.authorize_local(None, true), Err(DENIED));
+            assert_eq!(b.authorize_local(Some(&service), true), Ok(true));
+            let ordinary = b.authorize_local(Some(&service), false);
+            if os == Os::Windows {
+                assert_eq!(ordinary, Err(DENIED));
+            } else {
+                assert_eq!(ordinary, Ok(false));
             }
-            grant.endpoint.set_port(2222);
-            assert!(b.authorize_local(Some(&grant), "owner", true).is_err());
-            grant.endpoint = b.addr;
-            grant.socket.push_str(".other");
-            assert!(b.authorize_local(Some(&grant), "owner", true).is_err());
+            service.endpoint.set_port(2222);
+            assert_eq!(b.authorize_local(Some(&service), true), Err(DENIED));
+            service.endpoint = b.addr;
+            service.socket.push_str(".other");
+            assert_eq!(b.authorize_local(Some(&service), true), Err(DENIED));
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn default_service_socket_needs_system_pin_and_uses_the_account_home() -> Result<()> {
+        use std::{
+            fs,
+            os::unix::{fs::PermissionsExt, net::UnixListener},
+        };
+        let home = tempfile::tempdir()?;
+        let mut service = None;
+        let mut sources = Sources::default();
+        service_socket(&mut service, &mut sources, || unreachable!())?;
+        assert!(service.is_none() && sources.control.is_none());
+        sources.system = Some(Pin {
+            os: Os::Linux,
+            key: "fixture".into(),
+        });
+        for invalid in ["/", "relative", ""] {
+            service_socket(&mut service, &mut sources, || Ok(invalid.into()))?;
+            assert!(service.is_none() && sources.control.is_none());
+        }
+        service_socket(&mut service, &mut sources, || Ok(home.path().into()))?;
+        let selected = service.unwrap();
+        let alias = home
+            .path()
+            .join(".codex/app-server-control/app-server-control.sock");
+        assert_eq!(selected.endpoint, "127.0.0.1:22".parse::<SocketAddr>()?);
+        assert_eq!(Path::new(&selected.socket), alias);
+        let control = sources.control.unwrap();
+        assert!(control.resolve(&selected.socket).is_err());
+        let parent = alias.parent().unwrap();
+        fs::create_dir_all(parent)?;
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+        let _socket = UnixListener::bind(&alias)?;
+        fs::set_permissions(&alias, fs::Permissions::from_mode(0o600))?;
+        assert_eq!(
+            Path::new(&control.resolve(&selected.socket)?),
+            alias.canonicalize()?
+        );
+        Ok(())
     }
 
     #[test]

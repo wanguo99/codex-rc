@@ -78,6 +78,7 @@ pub(super) fn validate_environment() -> Result<()> {
         "CODEX_RC_LOCAL_TARGET_SOCKET",
         "CODEX_RC_LOCAL_LEGACY_DB",
         "CODEX_RC_LOCAL_TARGET_ALLOWLIST",
+        "CODEX_RC_SELF_SSH_OWNER_USER_ID",
     ] {
         ensure!(env::var_os(key).is_none(), "Unset retired setting {key}");
     }
@@ -144,10 +145,6 @@ impl Settings {
         self.ssh_auto_first_use_networks = list(
             "CODEX_RC_SSH_AUTO_FIRST_USE_NETWORKS",
             std::mem::take(&mut self.ssh_auto_first_use_networks),
-        )?;
-        self.self_ssh_owner_user_id = setting(
-            "CODEX_RC_SELF_SSH_OWNER_USER_ID",
-            self.self_ssh_owner_user_id,
         )?;
         self.self_ssh_socket = setting("CODEX_RC_SELF_SSH_SOCKET", self.self_ssh_socket.take())?;
         self.self_ssh_endpoint =

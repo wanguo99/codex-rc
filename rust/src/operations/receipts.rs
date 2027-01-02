@@ -18,7 +18,7 @@ pub(super) struct Scope {
 impl Scope {
     pub async fn read(app: &App, user: &User, target: &str) -> Api<Self> {
         let target = targets::get(app, user, target).await?;
-        target.binding.check(&app.cfg, &user.id)?;
+        target.binding.check(&app.cfg)?;
         let entry = app.hub.current(&target)?;
         app.journal.reconcile(app, Some(&target.id)).await?;
         let verified = if let Some(l) = &entry {
@@ -56,7 +56,7 @@ impl Scope {
         if !t.matches(&self.target) || t.manually_offline() != self.target.manually_offline() {
             return Err(STALE);
         }
-        t.binding.check(&app.cfg, &user.id)?;
+        t.binding.check(&app.cfg)?;
         self.current(app)
     }
 

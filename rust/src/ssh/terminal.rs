@@ -319,7 +319,7 @@ async fn serve(
     };
     let check = || async {
         let now = targets::get(a, u, &t.id).await.map_err(|_| "changed")?;
-        now.binding.check(&a.cfg, &u.id).map_err(|_| "restricted")?;
+        now.binding.check(&a.cfg).map_err(|_| "restricted")?;
         if l.revision() != t.revision
             || t.binding != now.binding
             || t.saved_revision() != now.saved_revision()
@@ -345,7 +345,7 @@ async fn serve(
             .map_err(|_| "credentials")?;
         check().await?;
         let x = &t.binding;
-        let ssh = Ssh::authenticate(x, &proof.credential, &a.cfg, &u.id)
+        let ssh = Ssh::authenticate(x, &proof.credential, &a.cfg)
             .await
             .map_err(|e| match e {
                 HOST => "host",

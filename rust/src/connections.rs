@@ -243,7 +243,7 @@ impl Live {
     }
     pub async fn check(&self, app: &App, user: &User) -> Api<()> {
         let t = targets::get(app, user, &self.target.id).await?;
-        t.binding.check(&app.cfg, &user.id)?;
+        t.binding.check(&app.cfg)?;
         if !self.matches(&t) || t.manually_offline() || !self.usable() {
             return Err(STALE);
         }
@@ -255,7 +255,7 @@ impl Live {
     /// the latest authorized binding and revision, never a stale Target clone.
     pub async fn recheck(&self, app: &App, user: &User) -> Api<()> {
         let target = targets::get(app, user, &self.target.id).await?;
-        target.binding.check(&app.cfg, &user.id)?;
+        target.binding.check(&app.cfg)?;
         if !app
             .hub
             .current(&target)?
@@ -534,7 +534,7 @@ impl Hub {
 
 pub async fn live(app: &App, user: &User, target: &str, epoch: Option<&str>) -> Api<Arc<Live>> {
     let t = targets::get(app, user, target).await?;
-    t.binding.check(&app.cfg, &user.id)?;
+    t.binding.check(&app.cfg)?;
     let l = app.hub.current(&t)?.ok_or(OFFLINE)?;
     if epoch.is_some_and(|v| v != l.epoch) {
         return Err(STALE);
@@ -571,7 +571,7 @@ async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> 
     } else if !same_verification(targets::get(app, user, &t.id).await?, t, mode) {
         return Err(STALE);
     }
-    t.binding.check(&app.cfg, &user.id)
+    t.binding.check(&app.cfg)
 }
 
 /// Keep a durable claim for this connection operation even if the client drops
@@ -660,7 +660,7 @@ async fn establish(
     let login = Arc::new(login::Window::default());
     let announcement = login.clone();
     let (ssh, rpc) = timeout(Duration::from_secs(20), async {
-        let ssh = Ssh::authenticate(&t.binding, &proof.credential, &app.cfg, &user.id).await?;
+        let ssh = Ssh::authenticate(&t.binding, &proof.credential, &app.cfg).await?;
         if t.binding.local_identity(&app.cfg)? {
             ssh.verify_local_identity(&t.binding).await?;
         }
@@ -883,7 +883,7 @@ async fn verify_permissions(
             authorize(app, user, &expected, mode).await?;
         } else {
             let mut current = targets::get(app, user, &expected.id).await?;
-            current.binding.check(&app.cfg, &user.id)?;
+            current.binding.check(&app.cfg)?;
             // The only internal grant mutation while verifying is the one-way
             // start claim. Publication still compares the exact post-claim row.
             if mode == Mode::Retry && !expected.recovery.claimed {
@@ -1429,7 +1429,7 @@ async fn recover(
         {
             return Ok(());
         }
-        t.binding.check(&app.cfg, &user.id)?;
+        t.binding.check(&app.cfg)?;
         let delay = if extended {
             let delay = durable::prepare(&app, &user, &mut t, reset, deferred).await?;
             reset = false;
@@ -1452,7 +1452,7 @@ async fn recover(
         if current != t || app.hub.current(&current)?.is_some() {
             return Ok(());
         }
-        current.binding.check(&app.cfg, &user.id)?;
+        current.binding.check(&app.cfg)?;
         let mut proof = Input::restore(&app, &user, &current).await?;
         proof.op.insert_str(0, "recovery-");
         round.step = round.step.checked_add(1).ok_or(STALE)?;
@@ -1740,7 +1740,7 @@ async fn begin_target(
     form: Input,
 ) -> Api<(StatusCode, Json<Value>)> {
     let target = t.id.clone();
-    t.binding.check(&app.cfg, &user.id).map_err(|error| {
+    t.binding.check(&app.cfg).map_err(|error| {
         if t.binding.pin.os == Os::Windows {
             return Fault(
                 StatusCode::CONFLICT,
@@ -1769,7 +1769,7 @@ async fn begin_target(
     // verification owns this target the original epoch is safe to return.
     let _serial = app.hub.submissions.lock().await;
     let current = targets::get(&app, &user, &target).await?;
-    current.binding.check(&app.cfg, &user.id)?;
+    current.binding.check(&app.cfg)?;
     if attempts::seen(&app, &current, &operation).await? {
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&current)?)));
     }

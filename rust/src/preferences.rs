@@ -1172,7 +1172,7 @@ async fn stage_prefs(
         {
             return Err(STALE);
         }
-        t.binding.check(&app.cfg, &user.id)?;
+        t.binding.check(&app.cfg)?;
         if preferences(&mut db, user, &l).await?["revision"] != form.revision {
             return Err(CONFLICT);
         }
@@ -1329,7 +1329,7 @@ async fn reading(
     }
     let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let current = targets::lookup(&mut authority, user, target).await?;
-    current.binding.check(&app.cfg, &user.id)?;
+    current.binding.check(&app.cfg)?;
     if !app
         .hub
         .current(&current)?

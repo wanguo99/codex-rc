@@ -83,7 +83,7 @@ def isolate():
 
 
 @asynccontextmanager
-async def client(root, binary, dist, host, alias, owner, password):
+async def clients(root, binary, dist, host, alias):
     from codex_rc.server.config import SelfSSHConfig, ServerConfig, initialize_private_directory
     from codex_rc.server.web import create_app
     from rust_cli import free_port
@@ -98,14 +98,12 @@ async def client(root, binary, dist, host, alias, owner, password):
 config_dir="state"
 ssh_direct_only=true
 ssh_known_hosts="known_hosts"
-self_ssh_owner_user_id="{owner}"
 self_ssh_endpoint="[127.0.0.1]:{host.port}"
 self_ssh_socket="{alias}"
 """)
         profile.chmod(0o600)
         with start_rust(root, port, binary) as (_, cert, _):
-            async with login(f"https://127.0.0.1:{port}", cert.parent, password) as rc:
-                yield rc
+            yield lambda *args: login(f"https://127.0.0.1:{port}", cert.parent, *args)
         return
     state = root / "state"
     endpoint = ("127.0.0.1", host.port)
@@ -119,12 +117,11 @@ self_ssh_socket="{alias}"
             dist,
             ssh_hosts={endpoint: host.key.export_public_key().decode().strip()},
             ssh_direct_only=True,
-            self_ssh=SelfSSHConfig(owner, endpoint, alias),
+            self_ssh=SelfSSHConfig(endpoint, alias),
         )
     )
     try:
-        async with reference_login(app, password) as rc:
-            yield rc
+        yield lambda *args: reference_login(app, *args)
     finally:
         await app.state.connections.close()
 
@@ -159,7 +156,7 @@ async def exercise(root, binary, dist, late):
                 db.execute("PRAGMA foreign_keys=ON")
                 base = authorize(db, view, host)
             host.expected_path = str(canonical)
-            async with client(root, binary, dist, host, alias, view["user"]["id"], password) as owner:
+            async with clients(root, binary, dist, host, alias) as connect_rc, connect_rc(password) as owner:
 
                 async def denied():
                     before = len(host.auth)
@@ -211,6 +208,83 @@ async def exercise(root, binary, dist, late):
     )
 
 
+async def shared_login(root, binary, dist):
+    """Two RC accounts must each authenticate, even for exactly the same SSH login."""
+    from rust_diff import check
+    from rust_fixture import ACTIVE, ENROLL, success
+    from test_rust_accounts import rotate
+    from test_rust_shared_reads import Host
+    from test_rust_target_requests import service
+
+    accounts = {}
+    async with service(root, binary, dist) as (initial, _, login), login(initial) as creator:
+        await rotate(creator, initial, secrets.token_urlsafe(24))
+        for name, role in (("manager", "admin"), ("member", "user")):
+            temporary = secrets.token_urlsafe(24)
+            success(
+                await creator.post(
+                    "admin/users",
+                    json={
+                        "username": name,
+                        "platformRole": role,
+                        "password": temporary,
+                    },
+                )
+            )
+            accounts[name] = secrets.token_urlsafe(24)
+            async with login(temporary, name) as rc:
+                view = await rotate(rc, temporary, accounts[name])
+                check(view["user"]["platformRole"] == role, "wrong RC role")
+
+    host = Host(root)
+    host.expected_path = str(host.path)
+    async with host.listen():
+        host.path.chmod(0o600)
+        async with (
+            clients(root, binary, dist, host, host.path) as connect_rc,
+            connect_rc(accounts["manager"], "manager") as manager,
+            connect_rc(accounts["member"], "member") as member,
+        ):
+            check((await member.get("admin/users")).status_code == 403, "user management role")
+            success(await manager.get("admin/users"))
+            targets = []
+            for rc, other in ((manager, member), (member, manager)):
+                if rc is member:
+                    # The manager is already online. A second RC account must
+                    # still prove its own SSH access before reaching Codex.
+                    bad = host.enrollment(False)
+                    bad["credential"]["password"] = secrets.token_urlsafe(24)
+                    attempts = len(host.auth)
+                    denied = await member.post(ENROLL, json=bad)
+                    check(denied.status_code == 409 and len(host.auth) > attempts, "wrong SSH password")
+                    check(host.commands == ["/usr/bin/id -u"], "SSH auth must precede UID verification")
+                    check(not success(await member.get("targets"))["items"], "failed enrollment retained")
+                before = len(host.auth)
+                online = success(await rc.post(ENROLL, json=host.enrollment(False)))
+                check(online["state"] == "online" and len(host.auth) == before + 1, "independent SSH auth")
+                base = "targets/" + online["targetId"]
+                check((await other.get(base + "/status")).status_code == 404, "cross-account target")
+                page = success(await rc.get(f"{base}/threads/{ACTIVE}/transcript"))
+                check(page["turns"][0]["items"][0]["text"] == host.private + ACTIVE, "shared native thread")
+                targets.append(online["targetId"])
+            check(len(set(targets)) == 2, "distinct RC targets")
+            for rc, target in zip((manager, member), targets, strict=True):
+                check(
+                    [row["id"] for row in success(await rc.get("targets"))["items"]] == [target],
+                    "target list",
+                )
+            check(
+                host.commands.count("/usr/bin/id -u") == 2 and set(host.paths) == {str(host.path)},
+                "UID or path",
+            )
+    print(
+        "PASS",
+        "Rust" if binary else "Python",
+        "two RC roles, one SSH login, independent targets and Codex reads",
+        flush=True,
+    )
+
+
 def run():
     import pwd
     from rust_contract import finish
@@ -220,6 +294,8 @@ def run():
     check(entry.pw_name == "nobody" and entry.pw_gecos == "synthetic-rc", "namespace")
     dist = Path(sys.argv[1])
     for binary in [None, Path(sys.argv[2])] if len(sys.argv) > 2 else [None]:
+        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+            asyncio.run(shared_login(Path(tmp), binary, dist))
         for late in (False, True):
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
                 asyncio.run(exercise(Path(tmp), binary, dist, late))

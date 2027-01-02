@@ -124,7 +124,7 @@ impl Live {
         // No native waits under the database writer lock.
         let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
         let mut target = targets::lookup(&mut tx, user, &self.target.id).await?;
-        target.binding.check(&app.cfg, &user.id)?;
+        target.binding.check(&app.cfg)?;
         if !Hub::matches_attempt(self, &target) || app.draining.is_cancelled() {
             return Err(STALE);
         }
@@ -158,7 +158,7 @@ impl Live {
             // publication of the principal.
             tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
             target = targets::lookup(&mut tx, user, &self.target.id).await?;
-            target.binding.check(&app.cfg, &user.id)?;
+            target.binding.check(&app.cfg)?;
         }
         let mut entries = app.hub.live.lock().map_err(|_| INTERNAL)?;
         let current = entries.get_mut(&target.id).ok_or(STALE)?;

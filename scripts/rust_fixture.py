@@ -233,7 +233,7 @@ class Fixture:
         pin.chmod(0o600)
 
     @asynccontextmanager
-    async def listen(self, native=False):
+    async def listen(self, native=False, *, port=0):
         host = self
 
         class Host(asyncssh.SSHServer):
@@ -282,7 +282,7 @@ class Fixture:
             async with await asyncssh.create_server(
                 Host,
                 "127.0.0.1",
-                0,
+                port,
                 server_host_keys=[self.key],
                 process_factory=channel,
                 config=None,
@@ -310,6 +310,42 @@ class Fixture:
                 "remember": remember,
             },
         }
+
+
+class PairedFixture(Fixture):
+    primary = None
+    history = None
+
+    async def rpc(self, ws, method, params):
+        if method == "initialize":
+            if self.primary is None:
+                self.primary = ws
+                assert params["capabilities"] == {"experimentalApi": True, "requiredHumanApproval": True}
+            else:
+                assert params["capabilities"] == {"experimentalApi": True}
+                self.history = ws
+                return {"userAgent": "synthetic/history"}
+        if ws is not self.primary:
+            assert method in {"account/read", "thread/turns/list", "thread/items/list", "thread/read"}
+        return await super().rpc(ws, method, params)
+
+
+async def create_operator(url, root, admin_password, username, role):
+    """Create a separate RC account and complete its first password change."""
+    temporary = secrets.token_urlsafe(24)
+    password = secrets.token_urlsafe(24)
+    async with login(url, root, admin_password) as creator:
+        success(
+            await creator.post(
+                "admin/users",
+                json={"username": username, "password": temporary, "platformRole": role},
+            )
+        )
+    async with login(url, root, temporary, username) as account:
+        success(
+            await account.post("auth/password", json={"currentPassword": temporary, "newPassword": password})
+        )
+    return password
 
 
 @asynccontextmanager

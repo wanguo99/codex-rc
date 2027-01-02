@@ -453,7 +453,7 @@ async fn saved_bytes(app: &App, db: &mut SqliteConnection, t: &Target) -> Api<Ze
 }
 
 pub async fn load(app: &App, user: &User, t: &Target) -> Api<Credential> {
-    t.binding.check(&app.cfg, &user.id)?;
+    t.binding.check(&app.cfg)?;
     let mut tx = app.store.db.begin().await?;
     if &targets::lookup(&mut tx, user, &t.id).await? != t {
         return Err(STALE);

@@ -1,7 +1,7 @@
 """P1-03. Compare SSH trust sources and publication using only isolated fixtures.
 
 No live deployment settings, SSH user files or keys are accepted as input.
-The positive first-use lookup and service-owner cases are Python mocks.
+The positive first-use lookup and service-account cases are Python mocks.
 Candidate HTTP checks never use an address eligible for first-use discovery.
 """
 
@@ -16,10 +16,10 @@ from pathlib import Path
 import pwd
 import secrets
 import socket
+import sys
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
 
 import asyncssh
 
@@ -127,7 +127,7 @@ async def public_api(owner):
             )
 
 
-def service_owner(app, root, view, local_key):
+def service_account(app, root, view, local_key):
     registry = app.state.services.registry
     direct = registry.direct_hosts
     with registry.repo.db() as db:
@@ -146,14 +146,13 @@ def service_owner(app, root, view, local_key):
     ):
         sock.bind(str(path))
         path.chmod(0o600)
-        grant = SelfSSHConfig(identity.user_id, endpoint, path)
+        grant = SelfSSHConfig(endpoint, path)
 
         def configured(setting):
             return TargetRegistry(registry.repo, direct_hosts=direct, self_ssh=setting)
 
         for candidate, entry in (
             (None, binding),
-            (replace(grant, owner=str(uuid4())), binding),
             (grant, replace(binding, socket_path=str(root / "other.sock"))),
             (grant, replace(binding, username="alias")),
         ):
@@ -161,8 +160,8 @@ def service_owner(app, root, view, local_key):
                 configured(candidate).check_enrollment(identity, entry)
             except Conflict:
                 continue
-            raise AssertionError("implicit service account permission")
-        check(configured(grant).check_enrollment(identity, binding) is None, "owner and path grant")
+            raise AssertionError("unverified service account or Socket")
+        check(configured(grant).check_enrollment(identity, binding) is None, "account and Socket grant")
 
 
 async def discovery(app, owner, view):
@@ -250,12 +249,19 @@ async def reference(root, dist):
     with (
         patch.dict(os.environ, env),
         patch.object(config, "load_system_loopback_key", return_value=local_key),
+        patch.object(pwd, "getpwuid", return_value=SimpleNamespace(pw_dir=str(root / "service"))),
     ):
         cfg = replace(ServerConfig.from_env(), frontend=dist)
     check(
         cfg.ssh_hosts["127.0.0.1", 22] == local_key and cfg.ssh_user_known_hosts == user,
         "system key priority and private home",
     )
+    if sys.platform == "linux":
+        check(
+            cfg.self_ssh.endpoint == ("127.0.0.1", 22)
+            and cfg.self_ssh.socket == root / "service/.codex/app-server-control/app-server-control.sock",
+            "service SSH uses the pinned loopback and account home",
+        )
     app = create_app(cfg)
     app.state.connections.transport_factory = no_ssh
     password = secrets.token_urlsafe(24)
@@ -265,11 +271,11 @@ async def reference(root, dist):
             async with reference_login(app, password) as owner:
                 view = success(await owner.get("auth/session"))
                 await public_api(owner)
-                service_owner(app, root, view, local_key)
+                service_account(app, root, view, local_key)
                 await discovery(app, owner, view)
     finally:
         await app.state.connections.close()
-    print("PASS Python private user pins, system key and service-owner scope, mocked discovery", flush=True)
+    print("PASS Python private user pins, system key and service-account scope, mocked discovery", flush=True)
 
 
 async def candidate(root, binary):

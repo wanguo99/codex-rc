@@ -163,6 +163,8 @@ class SSHEndpoint:
 @dataclass(frozen=True)
 class ApprovedSSHBinding(SSHEndpoint):
     host_public_key: str
+    # Set by TargetRegistry only on the live, service-account transport.
+    service_uid: int | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         if self.windows:
@@ -199,7 +201,7 @@ class KeyAuth:
 
 
 async def open_pinned_ssh(binding: ApprovedSSHBinding, credential: PasswordAuth | KeyAuth):
-    """Authenticate one transport without opening a channel or starting Codex."""
+    """Authenticate the transport and verify the service UID before any PTY or Socket."""
     host_key = asyncssh.import_public_key(binding.host_public_key)
     options = {
         "known_hosts": ([host_key], [], []),
@@ -222,7 +224,16 @@ async def open_pinned_ssh(binding: ApprovedSSHBinding, credential: PasswordAuth 
         options.update(password=credential.secret, preferred_auth=["password"], public_key_auth=False)
     else:
         options.update(client_keys=[credential.key], preferred_auth=["publickey"], password_auth=False)
-    return await asyncssh.connect(binding.address, port=binding.port, username=binding.username, **options)
+    ssh = await asyncssh.connect(binding.address, port=binding.port, username=binding.username, **options)
+    if binding.service_uid is not None:
+        try:
+            result = await SSHAppServerTransport._fixed_command(ssh, "/usr/bin/id -u")
+            if not result or result[0] != 0 or result[1].strip() != str(binding.service_uid).encode():
+                raise TransportFailure("authorization_changed", retryable=False)
+        except BaseException:
+            ssh.abort()
+            raise
+    return ssh
 
 
 class _AppServerBridge:

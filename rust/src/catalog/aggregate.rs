@@ -62,7 +62,7 @@ pub(super) async fn all(State(app): State<App>, user: User, Query(filter): Query
         let Some(target) = grants.iter().find(|t| t.id == entry.target.id) else {
             continue;
         };
-        if target.binding.check(&app.cfg, &user.id).is_err()
+        if target.binding.check(&app.cfg).is_err()
             || !app
                 .hub
                 .current(target)?

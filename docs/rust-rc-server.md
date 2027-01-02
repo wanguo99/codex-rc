@@ -301,7 +301,7 @@ ssh_direct_only = true
 macos_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.macos"
 ```
 
-Linux 试用版还读取当前进程用户的 `~/.ssh/known_hosts` 与系统的 `/etc/ssh/ssh_host_ed25519_key.pub`。系统公钥仅用于回环检查。用户文件接受确切或哈希匹配，通配项不授予权限。部署指定的固定公钥优先。同服务账号仍须单独授权。
+Linux 试用版还读取当前进程用户的 `~/.ssh/known_hosts` 与系统的 `/etc/ssh/ssh_host_ed25519_key.pub`。系统公钥仅用于回环检查。用户文件接受确切或哈希匹配，通配项不授予权限。部署指定的固定公钥优先。连接本机时仍须完成独立 SSH 认证。
 
 连接远端设备时可以用相应的 `ssh_known_hosts`、`windows_ssh_known_hosts` 和 `macos_ssh_known_hosts`。仅对明确允许的私网，可选用 `ssh_auto_first_use_networks`，允许远端 SSH 22 端口首次确认。`ssh_first_use_networks` 仅限 Linux。首次确认先展示主机指纹，在另一可信渠道核对并选择正确系统后，RC 才进行 SSH 凭据认证。确认绑定当前 Web 账号、工作区、设备、目标端点和系统账号，有效期两分钟，使用后失效。本机必须预置公钥，不能走首次确认。
 
@@ -309,19 +309,18 @@ Linux 试用版还读取当前进程用户的 `~/.ssh/known_hosts` 与系统的 
 
 **用主线工作台连接 Mac 前，请先登记 Mac 的主机公钥。** 目前工作台的平台提示和首次确认选项仅列出 Linux 和 Windows。已核验的 Mac 仍从「新增 SSH 连接」填写地址、端口和账号。Rust 根据该端点已有的 Mac 公钥绑定，使用 Mac 代理和固定的 `macos-default`。如果出现需要手选系统的指纹确认框，请取消并检查公钥配置。不要将新 Mac 确认为 Linux 或 Windows。主线的复制终端恢复命令功能暂不识别 Mac 默认端点。
 
-### 允许启动 RC 的系统账号
+### 本机 SSH 账号
 
-默认拒绝访问运行 RC 的系统账号。若要开放，除本机平台的主机公钥文件外，还要在示例中同时指定 Web 所有者、回环 SSH 端点和固定控制 Socket。以下是 Windows 的配置片段。将 UUID 换成指定 Web 账号的实际 ID，初始管理员的 ID 在首次启动时显示。
+管理员与普通用户使用相同的 SSH 接入流程。Linux 的自助登记模式在系统公钥可核验时使用 `127.0.0.1:22` 和运行 RC 的 SSH 账号主目录中的标准 Socket。自定义本机端点和控制 Socket 必须成对配置。旧配置的单账号绑定请按[升级说明](central-local-target.md#已有版本升级)移除。以下示例适用于 Windows。
 
 ```toml
 windows_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.windows"
-self_ssh_owner_user_id = "00000000-0000-0000-0000-000000000000"
 self_ssh_endpoint = "127.0.0.1:22"
 self_ssh_socket = "windows-default"
 ```
 
 - **Windows** 使用 `windows-default`。本机仅允许启动 RC 的用户，按 SID 校验，仍须 SSH 认证。目标端须能在 SSH 非交互环境中运行 `cmd.exe /d /c codex app-server proxy`。可使用 npm 或独立 CLI，需确保 SSH 账号的 PATH 能找到 `codex`。
-- **macOS** 将字段换成 `macos_ssh_known_hosts` 和 `macos-default`。远程登录须允许相应的测试用户。普通账号无需服务账号授权。一个 Web 账号可分别添加多个系统账号，多个 Web 账号也可分别验证同一普通系统账号并共享其原生会话。各自保存的凭据、目标和设备独立。Mac 使用 SSH 执行固定的 `codex app-server proxy`。
+- **macOS** 将字段换成 `macos_ssh_known_hosts` 和 `macos-default`。远程登录须允许相应的测试用户。一个 RC 账号可添加多个 SSH 账号，多个 RC 账号也可分别验证同一 SSH 账号并共享其原生会话。各自保存的凭据、目标和设备独立。Mac 使用 SSH 执行固定的 `codex app-server proxy`。
 - **Linux** 使用 `ssh_known_hosts` 和实际的控制 Socket 绝对路径。普通账号使用 `/home/<login>/.codex/app-server-control/app-server-control.sock`。SSH 服务须允许打开指定的 StreamLocal 通道。
 
 本机均使用回环地址。RC 在 SSH 认证后再核验实际 UID 或 SID。管理员角色不会授予其他用户目标的访问权。首版登录名限 1 到 64 个 ASCII 字符，以字母或下划线开头，后续可用字母、数字、点、下划线和短横线。暂不支持域名、域账号写法及带空格的登录名。

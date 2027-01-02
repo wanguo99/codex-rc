@@ -30,7 +30,6 @@ FIELDS = {
     "ssh_direct_only": ("CODEX_RC_SSH_DIRECT_ONLY", "boolean"),
     "ssh_auto_first_use_networks": ("CODEX_RC_SSH_AUTO_FIRST_USE_NETWORKS", "list"),
     "ssh_first_use_networks": ("CODEX_RC_SSH_FIRST_USE_NETWORKS", "list"),
-    "self_ssh_owner_user_id": ("CODEX_RC_SELF_SSH_OWNER_USER_ID", "string"),
     "self_ssh_endpoint": ("CODEX_RC_SELF_SSH_ENDPOINT", "string"),
     "self_ssh_socket": ("CODEX_RC_SELF_SSH_SOCKET", "path"),
     "ssh_terminal_enabled": ("CODEX_RC_SSH_TERMINAL_ENABLED", "boolean"),
@@ -82,6 +81,10 @@ def _encode(key: str, value, kind: str, directory: Path) -> str:
 
 def validate_environment():
     """Reject retired settings before startup can create a private directory or key."""
+    if "CODEX_RC_SELF_SSH_OWNER_USER_ID" in os.environ:
+        raise ValueError(
+            "Remove CODEX_RC_SELF_SSH_OWNER_USER_ID. Self SSH now requires each user's SSH authentication."
+        )
     # Existing v2 service units may still assert this value. It never selects a store.
     if os.environ.get("CODEX_RC_MODE") not in (None, "central"):
         raise ValueError("Unsupported CODEX_RC_MODE. Remove the old deployment settings before startup.")
@@ -115,6 +118,10 @@ def read_config_file(path: Path) -> dict[str, str]:
     # The old v2 declaration is inert. Never discard a conflicting profile.
     if data.pop("mode", None) not in (None, "central"):
         raise ValueError("Unsupported deployment mode in the configuration file.")
+    if "self_ssh_owner_user_id" in data:
+        raise ValueError(
+            "Remove self_ssh_owner_user_id. Self SSH now requires each user's SSH authentication."
+        )
     if any(key not in FIELDS for key in data):
         raise ValueError("Unknown or unsupported configuration field.")
     return {

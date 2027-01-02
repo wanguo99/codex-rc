@@ -87,7 +87,6 @@ class ActiveConnection:
     verification_done: asyncio.Event = field(default_factory=asyncio.Event, init=False)
     verified_since: float = 0.0
     automatic: bool = False
-    terminal_restricted: bool = False
     thread_memory: ThreadMemory = field(default_factory=ThreadMemory, init=False, repr=False)
 
     def __post_init__(self):
@@ -200,8 +199,6 @@ class TargetConnections:
                 if row["manageable"]
                 else "offline"
             )
-            if row["connectionState"] == "online":
-                row["terminalRestricted"] = self.active[row["id"]].terminal_restricted
             if not row["manageable"]:
                 row["lastVerifiedAt"] = None
         return rows
@@ -503,7 +500,6 @@ class TargetConnections:
             password_save=password_save,
             password_revision=password_revision,
             windows=binding.windows,
-            terminal_restricted=self.registry.terminal_restricted(binding, owner),
             recovery=recovery,
             automatic=saved_restore in ("automatic", "recovery"),
         )
@@ -565,7 +561,6 @@ class TargetConnections:
                 rpc,
                 online=True,
                 windows=binding.windows,
-                terminal_restricted=self.registry.terminal_restricted(binding, owner),
             )
             self._publish_connection(entry)
             published = True

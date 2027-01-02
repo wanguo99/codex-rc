@@ -19,7 +19,7 @@ def timestamp():
 
 async def project_terminals(connections, entry, rows, *, snapshot):
     """Only enrich rows already authorized by the catalog. Never open SSH here."""
-    if not rows or entry.terminal_restricted or entry.windows:
+    if not rows or entry.windows:
         return
     store = connections.thread_store
     ids = [row["id"] for row in rows]

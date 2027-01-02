@@ -313,8 +313,6 @@ def install_terminal(app, config, auth, connections):
                 if manager.epoch != body.epoch:
                     raise Refused("changed")
                 binding = registry.resolve(owner, target, saved_restore="explicit")
-                if registry.terminal_restricted(binding, owner):
-                    raise Refused("restricted")
                 if isinstance(body, Inspect) and binding.windows:
                     raise Refused("platform")
                 scope = await manager.read_scope(body.threadId)

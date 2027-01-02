@@ -42,7 +42,6 @@ class TerminalStatusTests(unittest.IsolatedAsyncioTestCase):
             usage=SimpleNamespace(
                 account_identity=self.identity, observed_account_scope=Mock(return_value="user:workspace")
             ),
-            terminal_restricted=False,
             windows=False,
         )
         self.connections = SimpleNamespace(thread_store=self.store)

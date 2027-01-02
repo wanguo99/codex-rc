@@ -59,6 +59,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.authentications = []
         self.opened = []
         self.proxy_commands = []
+        self.service_identity = (0, b"12345\n")
         self.proxy_available = True
         self.windows_probe_results = {}
         self.windows_start_works = False
@@ -185,6 +186,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 process.exit(0)
             return
         self.proxy_commands.append(process.command)
+        if process.command == "/usr/bin/id -u":
+            status, output = self.service_identity
+            process.stdout.write(output)
+            process.exit(status)
+            return
         if self.linux_start_fixture and process.command == LINUX_SOCKET_PROBE_COMMAND:
             process.stdout.write((self.linux_default + "\n").encode())
             process.exit(0)
@@ -465,16 +471,13 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
             return incoming, receive, task
 
-        binding = connections.registry.resolve(owner, target, saved_restore="explicit")
         with (
-            patch.object(connections.registry, "resolve", return_value=binding),
-            patch.object(connections.registry, "uses_self_socket", return_value=True),
-            patch.object(connections.registry, "self_ssh", Mock(owner=str(uuid4()))),
+            patch.object(connections.registry, "resolve", side_effect=PermissionError),
             patch.object(entry.manager, "read_scope") as read_scope,
         ):
             _, receive, task = await open_ws(data)
             await asyncio.wait_for(task, 3)
-            self.assertEqual((await receive())["code"], "restricted")
+            self.assertEqual((await receive())["code"], "changed")
             read_scope.assert_not_called()
         self.assertEqual(len(self.authentications), 1)
         for body, opts in [
@@ -494,14 +497,17 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         entry.manager.verified.add(fresh)
         entry.manager.created_here.add(fresh)
         self.assertTrue(entry.manager.current_created(fresh))
-        # The designated owner gets a separate, authenticated SSH connection.
-        with (
-            patch.object(connections.registry, "resolve", return_value=binding),
-            patch.object(connections.registry, "uses_self_socket", return_value=True),
-            patch.object(connections.registry, "self_ssh", Mock(owner=owner.user_id)),
-        ):
-            queue, receive, task = await open_ws(dict(data, threadId=fresh))
-            self.assertEqual((await receive())["type"], "ready")
+        # The separately authenticated PTY must verify the service UID as well.
+        self.enterContext(
+            patch.object(
+                connections.registry,
+                "transport_binding",
+                side_effect=lambda binding: replace(binding, service_uid=12345),
+            )
+        )
+        queue, receive, task = await open_ws(dict(data, threadId=fresh))
+        self.assertEqual((await receive())["type"], "ready")
+        self.assertEqual(self.proxy_commands, ["/usr/bin/id -u"])
         self.assertEqual(len(self.authentications), 2)
         _, other, duplicate = await open_ws(data)
         self.assertEqual((await other())["type"], "error")
@@ -1251,7 +1257,29 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(transport._pumps)
         self.assertEqual(set(self.authentications), {("fixture", "password"), ("fixture", "key")})
         self.assertEqual(self.opened, [str(self.path)] * 2)
+        self.assertFalse(self.proxy_commands)
         self.assertNotIn(PASSWORD, repr(PasswordAuth(PASSWORD)))
+
+    async def test_service_uid_is_verified_after_authentication_before_streamlocal(self):
+        binding = replace(self.binding, service_uid=12345)
+        with self.assertRaises(TransportFailure):
+            await self.transport(PasswordAuth("invalid"), binding).connect()
+        self.assertFalse(self.proxy_commands)
+        for result in ((0, b"12346\n"), (1, b"12345\n"), (0, b"noise\n12345\n")):
+            self.service_identity = result
+            with self.assertRaises(TransportFailure) as caught:
+                await self.transport(binding=binding).connect()
+            self.assertEqual(caught.exception.code, "authorization_changed")
+            self.assertFalse(caught.exception.retryable)
+            self.assertFalse(self.opened)
+            await self.until(lambda: not self.ssh_clients)
+        self.service_identity = (0, b"12345\n")
+        rpc = AppServer(self.transport(KeyAuth(self.client_key), binding), lambda *_: None)
+        await rpc.connect()
+        self.assertEqual(self.proxy_commands, ["/usr/bin/id -u"] * 4)
+        self.assertEqual(self.opened, [str(self.path)])
+        self.assertEqual(await rpc.call("thread/loaded/list", {}), {"data": [T]})
+        await rpc.close()
 
     async def test_linux_default_daemon_start_reuses_same_ssh_connection(self):
         self.linux_start_fixture = True

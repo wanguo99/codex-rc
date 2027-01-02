@@ -21,6 +21,8 @@ from rust_stubs import inventory
 from rust_cli import auth_check, free_port, start
 from rust_fixture import (
     Fixture,
+    PairedFixture,
+    create_operator,
     ENROLL,
     PIN_SETTING,
     MACOS,
@@ -107,50 +109,43 @@ async def self_binding(executable):
         profile.write_text(
             f"port={port}\nconfig_dir='isolated'\n{PIN_SETTING}='known_hosts'\nssh_direct_only=true\n"
         )
-        async with Fixture(parent).listen() as host:
+        async with PairedFixture(parent).listen() as host:
             host.uid = os.geteuid()
             host.login = pwd.getpwuid(host.uid).pw_name
             host.expected_path = "macos-default" if MACOS else str(host.path)
+            host.path.chmod(0o600)
             with start(executable, profile) as initial:
                 password = auth_check(url, root, initial)
-                async with login(url, root, password) as c:
-                    owner = success(await c.get("auth/session"))["user"]["id"]
-                    assert (await c.post(ENROLL, json=host.enrollment())).status_code == 403
-                    assert not host.auth
-                    temp = secrets.token_urlsafe(24)
-                    success(
-                        await c.post(
-                            "admin/users",
-                            json={"username": "otheradmin", "platformRole": "admin", "password": temp},
-                        )
-                    )
-            with profile.open("a") as f:
-                f.write(
-                    f"self_ssh_endpoint='127.0.0.1:{host.port}'\nself_ssh_owner_user_id='{owner}'\nself_ssh_socket='{host.expected_path}'\n"
-                )
-            with start(executable, profile):
-                async with login(url, root, temp, "otheradmin") as other:
-                    success(
-                        await other.post(
-                            "auth/password",
-                            json={"currentPassword": temp, "newPassword": secrets.token_urlsafe(24)},
-                        )
-                    )
-                    del other.headers["X-RC-Device"]
-                    other.headers["X-RC-Device"] = success(await other.get("auth/session"))["deviceId"]
+                operator = await create_operator(url, root, password, "otheradmin", "admin")
+                async with login(url, root, operator, "otheradmin") as other:
+                    # A trusted host on a nonstandard port still needs a fixed endpoint.
                     assert (await other.post(ENROLL, json=host.enrollment())).status_code == 403
                     assert not host.auth
-                    async with login(url, root, password) as c:
-                        online = success(await c.post(ENROLL, json=host.enrollment(remember=False)))
-                        assert host.paths == [host.expected_path]
-                        assert len(host.auth) == 1 and host.commands[0] == "/usr/bin/id -u"
-                        assert (
-                            await other.get("targets/" + online["targetId"] + "/status")
-                        ).status_code == 404
-                        assert not success(await other.get("targets"))["items"]
-            print(
-                "PASS: local service account denied by default, explicit owner only, admin has no target access"
-            )
+            with profile.open("a") as f:
+                f.write(
+                    f"self_ssh_endpoint='127.0.0.1:{host.port}'\nself_ssh_socket='{host.expected_path}'\n"
+                )
+            with start(executable, profile):
+                async with (
+                    login(url, root, operator, "otheradmin") as other,
+                    login(url, root, password) as creator,
+                ):
+                    host.uid += 1
+                    assert (await other.post(ENROLL, json=host.enrollment(False))).status_code == 403
+                    assert host.commands == ["/usr/bin/id -u"] and not host.paths
+                    assert not success(await other.get("targets"))["items"]
+                    host.uid = os.geteuid()
+                    online = success(await other.post(ENROLL, json=host.enrollment(False)))
+                    assert online["state"] == "online"
+                    async with asyncio.timeout(5):
+                        while host.history is None:
+                            await asyncio.sleep(0.01)
+                    assert host.primary is not None and host.primary is not host.history
+                    assert host.paths == [host.expected_path] * 2 and len(host.auth) == 2
+                    assert host.commands.count("/usr/bin/id -u") == 2
+                    assert (await creator.get("targets/" + online["targetId"] + "/status")).status_code == 404
+                    assert not success(await creator.get("targets"))["items"]
+            print("PASS: fixed endpoint, SSH UID rejection, new RC admin and isolated target")
 
 
 def smoke(executable, browser, verify_missing_order=False):

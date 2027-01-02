@@ -167,28 +167,35 @@ pub fn local_uid(name: &str) -> Result<libc::uid_t> {
     }
 }
 
-/// A second login name sharing the service UID must not inherit the
-/// configured service account's SSH grant.
+/// Resolve both attributes from the service UID. Neither a login alias
+/// sharing that UID nor a process HOME override selects the control socket.
 #[cfg(target_os = "linux")]
-pub(crate) fn canonical_user(name: &str) -> Result<bool> {
+pub(crate) fn service_account() -> Result<(String, std::path::PathBuf)> {
+    use std::{ffi::CStr, os::unix::ffi::OsStrExt};
     let mut record = std::mem::MaybeUninit::<libc::passwd>::uninit();
     let mut buf = vec![0u8; 65536];
     let mut result = std::ptr::null_mut();
-    // SAFETY: the result and buffer live through the comparison. The name
-    // is only read after a successful lookup with a non-null returned entry.
+    // SAFETY: both strings are checked and copied before the buffer is dropped.
     unsafe {
+        let uid = libc::geteuid();
         let status = libc::getpwuid_r(
-            libc::geteuid(),
+            uid,
             record.as_mut_ptr(),
             buf.as_mut_ptr().cast(),
             buf.len(),
             &mut result,
         );
         ensure!(
-            status == 0 && !result.is_null() && !(*result).pw_name.is_null(),
-            "Cannot verify service-account name"
+            status == 0
+                && !result.is_null()
+                && (*result).pw_uid == uid
+                && !(*result).pw_name.is_null()
+                && !(*result).pw_dir.is_null(),
+            "Cannot verify service account"
         );
-        Ok(std::ffi::CStr::from_ptr((*result).pw_name).to_bytes() == name.as_bytes())
+        let name = CStr::from_ptr((*result).pw_name).to_str()?.to_owned();
+        let home = std::ffi::OsStr::from_bytes(CStr::from_ptr((*result).pw_dir).to_bytes());
+        Ok((name, home.into()))
     }
 }
 

@@ -26,7 +26,7 @@ from .schemas import (
     ConnectionStatus,
     PasswordConnect,
 )
-from .ssh_connector import ApprovedSSHBinding, LINUX_DEFAULT_SOCKET_SUFFIX, SSHEndpoint
+from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
 from .vault import CredentialVault, VaultUnavailable, read_vault_key, vault_available
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         identity = require(request)
         endpoint = body.address, body.port
         try:
-            SSHEndpoint(*endpoint, body.linuxUser, default_socket(body.linuxUser))
+            SSHEndpoint(*endpoint, body.linuxUser, registry.enrollment_socket(endpoint, body.linuxUser))
         except ValueError:
             raise HTTPException(422, "请检查 SSH 用户和目标地址。") from None
         if registry.windows_key(endpoint):
@@ -77,9 +77,6 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         result = await first_use.discover(identity, endpoint, body.linuxUser, direct_hosts.loopback_keys)
         require_first_use(identity)
         return result
-
-    def default_socket(user):
-        return f"/home/{user}{LINUX_DEFAULT_SOCKET_SUFFIX}"
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll(body: SelfEnrollment, request: Request):
@@ -98,7 +95,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 body.address,
                 body.port,
                 body.linuxUser,
-                default_socket(body.linuxUser),
+                registry.enrollment_socket(endpoint, body.linuxUser),
                 key,
             )
         except ValueError:

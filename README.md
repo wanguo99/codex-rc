@@ -119,7 +119,9 @@ codex app-server daemon version
 codex app-server daemon start
 ```
 
-本机也须启用 SSH 服务并通过相同登记流程；同服务 Linux 账号须由部署者明确授予同账号 SSH 权限。在工作台打开 **侧栏 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再点击「添加 Codex 设备」。Windows 和非默认端口可在「高级设置」中选择。用户只能访问经授权的设备及账号，不能添加任意未核验目标。独立「使用教程」还包含 [FRP 与 Tailscale 远程访问配置](docs/remote-access-guide.md)。
+用 **RC 账号** 登录工作台，用 **SSH 账号** 连接运行 Codex 的环境。管理员保留用户管理功能，和普通用户按同样的流程连接 SSH、接入 Codex。即使目标是运行 RC 的本机，也无需预先指定一个 RC 账号。每个人都须独立完成 SSH 认证。
+
+在工作台打开 **侧栏 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再点击「添加 Codex 设备」。Windows 和非默认端口可在「高级设置」中选择。用户只能访问经授权的设备及账号，不能添加任意未核验目标。独立「使用教程」还包含 [FRP 与 Tailscale 远程访问配置](docs/remote-access-guide.md)。
 
 终端可通过共享后台继续使用会话：
 
@@ -154,7 +156,7 @@ codex resume --remote 'unix://' SESSION_ID
 - 默认仅监听本机；远程访问推荐可信局域网或 VPN，使用可信 HTTPS，限制 SSH 来源并核验主机 Ed25519 公钥。
 - Web 身份和目标 SSH 身份分离，平台管理员权限不会自动授予他人的会话或系统账号权限。
 - 保留 Codex 沙箱及审批流程，所有审批与会话写入均需明确用户操作；断线不会自动重放操作或终止 Codex。
-- 可选的[会话内 SSH 终端](docs/user-guide.md#会话内-ssh-终端)默认关闭，开启后允许已授权目标账号使用完整 Shell 权限，包括[指定所有者绑定的服务账号](docs/central-local-target.md#同服务-linux-账号)。RC 不强制接管独立后台。运行中、等待交互、状态未知或存在活跃引用的会话禁止永久删除；永久删除只做模拟验收。
+- 可选的[会话内 SSH 终端](docs/user-guide.md#会话内-ssh-终端)默认关闭，开启后允许已授权目标账号使用完整 Shell 权限，包括[运行 RC 的本机 SSH 账号](docs/central-local-target.md#本机-ssh-账号)。RC 不强制接管独立后台。运行中、等待交互、状态未知或存在活跃引用的会话禁止永久删除；永久删除只做模拟验收。
 - 当前面向可信、自托管环境；尚未完成全部正式安全、实际移动设备及长稳发布门槛。
 
 安全问题请参阅 [SECURITY.md](SECURITY.md)，不要在公开 Issue 提交真实凭据、会话内容或私有路径。

@@ -324,21 +324,20 @@ impl Ssh {
         binding: &Binding,
         secret: &Credential,
         cfg: &crate::config::Config,
-        owner: &str,
     ) -> Api<Self> {
         #[cfg(target_os = "linux")]
         let control = if cfg
-            .own
+            .service_ssh
             .as_ref()
-            .is_some_and(|grant| grant.endpoint == binding.addr)
-            && binding.check(cfg, owner)?
+            .is_some_and(|service| service.endpoint == binding.addr)
+            && binding.check(cfg)?
         {
             Some(cfg.sources.control.clone().ok_or(DENIED)?)
         } else {
             None
         };
         #[cfg(not(target_os = "linux"))]
-        let _ = (cfg, owner);
+        let _ = cfg;
         let (mut handle, _, _) = connect(binding.addr, Some(binding.pin.key.clone())).await?;
         let name = binding.login.clone();
         let outcome = match secret {
@@ -799,6 +798,37 @@ mod discovery_tests {
     };
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    fn host_key() -> anyhow::Result<keys::PrivateKey> {
+        Ok(keys::PrivateKey::new(
+            KeypairData::Ed25519(Ed25519Keypair::from_seed(&crate::crypto::random())),
+            "",
+        )?)
+    }
+
+    #[tokio::test]
+    async fn pin_rejects_changed_key_at_initial_exchange_and_rekey() -> anyhow::Result<()> {
+        use client::Handler;
+        let expected = host_key()?;
+        let presented = |key: &keys::PrivateKey| PublicKeyOrCertificate::PublicKey {
+            key: key.public_key().clone(),
+            hash_alg: None,
+        };
+        let pin = expected.public_key().to_openssh()?;
+        let changed = presented(&host_key()?);
+        for rekey in [false, true] {
+            let mut verifier = HostVerifier {
+                platform: Arc::default(),
+                pin: Some(pin.clone()),
+                observed: Arc::default(),
+            };
+            if rekey {
+                assert!(verifier.check_server_key(&presented(&expected)).await?);
+            }
+            assert!(!verifier.check_server_key(&changed).await?);
+        }
+        Ok(())
+    }
+
     struct Server(Arc<AtomicBool>);
     impl server::Handler for Server {
         type Error = russh::Error;
@@ -824,10 +854,7 @@ mod discovery_tests {
         ] {
             let mut config = server::Config::default();
             config.server_id = russh::SshId::Standard(version.into());
-            let key = keys::PrivateKey::new(
-                KeypairData::Ed25519(Ed25519Keypair::from_seed(&crate::crypto::random())),
-                "",
-            )?;
+            let key = host_key()?;
             let expected_key = key.public_key().to_openssh()?;
             config.keys.push(key);
             let auth = Arc::new(AtomicBool::new(false));

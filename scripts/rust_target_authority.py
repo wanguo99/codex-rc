@@ -7,7 +7,6 @@ from pathlib import Path
 import socket
 from types import SimpleNamespace
 from unittest.mock import patch
-from uuid import uuid4
 
 import asyncssh
 from fastapi import HTTPException
@@ -135,10 +134,9 @@ def aliases(root):
     endpoint = ("127.0.0.1", 2222)
     public = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip()
     hosts = DirectSSHHosts({endpoint: public})
-    owner = str(uuid4())
 
     def registry(alias):
-        cfg = config.SelfSSHConfig(owner, endpoint, alias)
+        cfg = config.SelfSSHConfig(endpoint, alias)
         reg = TargetRegistry(None, direct_hosts=hosts, self_ssh=cfg)
         binding = ApprovedSSHBinding(*endpoint, "worker", str(alias), public)
         return reg, binding
@@ -148,8 +146,9 @@ def aliases(root):
         if expected:
             with patch.object(hosts, "allows_account", return_value=False):
                 check(
-                    reg.transport_binding(binding) == replace(binding, socket_path=str(expected)),
-                    "physical path only",
+                    reg.transport_binding(binding)
+                    == replace(binding, socket_path=str(expected), service_uid=os.geteuid()),
+                    "physical path and service UID",
                 )
 
     link = root / "link"

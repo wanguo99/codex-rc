@@ -140,7 +140,7 @@ pub(crate) async fn generate(
     let registration = request(&headers, &body)?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut tx, &user, &target).await?;
-    t.binding.check(&app.cfg, &user.id)?;
+    t.binding.check(&app.cfg)?;
     let info = create(&app, &mut tx, &t, &user, registration.as_deref()).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(info)))
@@ -273,7 +273,7 @@ pub(crate) async fn prepare_rotation(
     // without touching the current credential or its restoration policy.
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut tx, &user, &target).await?;
-    t.binding.check(&app.cfg, &user.id)?;
+    t.binding.check(&app.cfg)?;
     let current = i64::try_from(form.expected_revision.get()).map_err(|_| STALE_KEY)?;
     let next = current.checked_add(1).ok_or(STALE_KEY)?;
     let pending: Option<String> = sqlx::query_scalar(concat!(
@@ -337,7 +337,7 @@ pub(super) async fn resolve(
     revision: i64,
     candidate: Option<String>,
 ) -> Api<(Credential, Storage)> {
-    t.binding.check(&app.cfg, &user.id)?;
+    t.binding.check(&app.cfg)?;
     let mut tx = app.store.db.begin().await?;
     if targets::lookup(&mut tx, user, &t.id).await? != *t {
         return Err(STALE);

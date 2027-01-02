@@ -127,7 +127,7 @@ impl Reads {
 
 pub(crate) async fn for_preferences(app: &App, user: &User, target: &str) -> Api<Arc<Live>> {
     let t = targets::get(app, user, target).await?;
-    t.binding.check(&app.cfg, &user.id)?;
+    t.binding.check(&app.cfg)?;
     let reads = &app.hub.startup;
     let observed = {
         // Check publication while holding the registration lock so a fast

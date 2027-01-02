@@ -219,12 +219,10 @@ struct Settings {
     ssh_auto_first_use_networks: Vec<Ipv4Net>,
     self_ssh_endpoint: Option<String>,
     self_ssh_socket: Option<String>,
-    self_ssh_owner_user_id: Option<uuid::Uuid>,
     ssh_terminal_enabled: bool,
 }
 
-pub struct SelfGrant {
-    pub owner: String,
+pub struct ServiceSsh {
     pub endpoint: SocketAddr,
     pub socket: String,
 }
@@ -253,7 +251,7 @@ pub struct Config {
     pub first_use: Vec<Ipv4Net>,
     pub auto_use: Vec<Ipv4Net>,
     pub learned: crate::trust::Learned,
-    pub own: Option<SelfGrant>,
+    pub service_ssh: Option<ServiceSsh>,
 }
 
 pub(crate) fn valid_socket_path(value: &str) -> bool {
@@ -409,8 +407,17 @@ impl Config {
             } else {
                 fs::read_to_string(&path).context("Cannot read configuration file")?
             };
-            let raw = toml::from_str::<Settings>(&value)
-                .map_err(|_| anyhow::anyhow!("Invalid or unsupported TOML settings"))?;
+            let raw = toml::from_str::<Settings>(&value).map_err(|_| {
+                if toml::from_str::<toml::Table>(&value)
+                    .is_ok_and(|table| table.contains_key("self_ssh_owner_user_id"))
+                {
+                    anyhow::anyhow!(
+                        "Remove retired self_ssh_owner_user_id after reviewing service-account SSH access"
+                    )
+                } else {
+                    anyhow::anyhow!("Invalid or unsupported TOML settings")
+                }
+            })?;
             (
                 raw,
                 path.parent()
@@ -474,13 +481,9 @@ impl Config {
         );
         let remember_days = raw.remember_days.unwrap_or(30);
         ensure!(remember_days <= 30, "remember_days exceeds 30");
-        let own = match (
-            raw.self_ssh_owner_user_id,
-            raw.self_ssh_endpoint,
-            raw.self_ssh_socket,
-        ) {
-            (None, None, None) => None,
-            (Some(owner), Some(addr), Some(socket)) if raw.ssh_direct_only => {
+        let service_ssh = match (raw.self_ssh_endpoint, raw.self_ssh_socket) {
+            (None, None) => None,
+            (Some(addr), Some(socket)) if raw.ssh_direct_only => {
                 // Existing explicit self-SSH configurations also use IPv4:port.
                 let ep = if let Some((host, port)) = addr.split_once(':')
                     && host.parse::<Ipv4Addr>().is_ok()
@@ -502,13 +505,12 @@ impl Config {
                     },
                     "Invalid self SSH control socket"
                 );
-                Some(SelfGrant {
-                    owner: owner.to_string(),
+                Some(ServiceSsh {
                     endpoint: ep,
                     socket,
                 })
             }
-            _ => bail!("Self SSH needs direct-only mode, an owner, an endpoint and a socket"),
+            _ => bail!("Self SSH needs direct-only mode and both an endpoint and a socket"),
         };
         let nets = raw
             .ssh_first_use_networks
@@ -540,7 +542,7 @@ impl Config {
             remember_days,
             public_registration: raw.public_registration,
             initial_password_policy,
-            own,
+            service_ssh,
             direct_only: raw.ssh_direct_only,
             ssh_terminal_enabled: raw.ssh_terminal_enabled,
             learned: Default::default(),
@@ -689,7 +691,7 @@ mod tests {
     fn isolated_loopback_defaults() {
         let cfg = load("").unwrap();
         assert_eq!(cfg.port, 6202);
-        assert!(cfg.lan.is_none() && cfg.own.is_none() && cfg.auto_use.is_empty());
+        assert!(cfg.lan.is_none() && cfg.service_ssh.is_none() && cfg.auto_use.is_empty());
         assert!(Config::load(&Cli::parse_from(["rc"])).is_err());
         assert!(Cli::try_parse_from(["rc", "--mode", "local"]).is_err());
         assert!(load("mode='local'").is_err());
@@ -697,5 +699,29 @@ mod tests {
         assert!(load("lan_host='192.168.1.10'").is_ok());
         assert!(load("ssh_direct_only=true\nssh_auto_first_use_networks=['0.0.0.0/0']").is_err());
         assert!(load("self_ssh_socket='/socket'").is_err());
+    }
+
+    #[test]
+    fn service_ssh_requires_a_complete_loopback_pair_and_rejects_retired_owner() {
+        let socket = match std::env::consts::OS {
+            "windows" => "windows-default",
+            "macos" => "macos-default",
+            _ => "/fixture/socket",
+        };
+        let pair = format!("self_ssh_endpoint='127.0.0.1:2201'\nself_ssh_socket='{socket}'");
+        let direct = format!("ssh_direct_only=true\n{pair}");
+        let selected = load(&direct).unwrap().service_ssh.unwrap();
+        assert_eq!(selected.endpoint, "127.0.0.1:2201".parse().unwrap());
+        assert_eq!(selected.socket, socket);
+        assert!(load(&pair).is_err());
+        assert!(load(&direct.replace("127.0.0.1", "192.0.2.1")).is_err());
+        assert!(load("ssh_direct_only=true\nself_ssh_endpoint='127.0.0.1'").is_err());
+        assert!(load(&format!("ssh_direct_only=true\nself_ssh_socket='{socket}'")).is_err());
+        let previous = format!(
+            "{direct}\nself_ssh_owner_user_id='{}'",
+            uuid::Uuid::new_v4()
+        );
+        let error = load(&previous).err().unwrap().to_string();
+        assert!(error.contains("Remove retired self_ssh_owner_user_id"));
     }
 }

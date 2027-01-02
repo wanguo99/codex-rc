@@ -200,7 +200,7 @@ async fn stage(
         c.check()?;
         let item = c.item;
         let target = targets::lookup(&mut db, user, &item.target_id).await?;
-        target.binding.check(&app.cfg, &user.id)?;
+        target.binding.check(&app.cfg)?;
         if !app
             .hub
             .current(&target)?
