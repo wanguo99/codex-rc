@@ -22,7 +22,7 @@ from rust_previous_commit import BASELINES, DEFAULT, RC1
 CURRENT = "a" * 40
 VARIABLE = "b" * 40
 REF = "refs/tags/v0.0.5"
-UNKNOWN = "refs/tags/v0.0.6"
+UNKNOWN = "refs/tags/v9.9.9"
 HEAD = ("rev-parse", "--verify", "HEAD^{commit}")
 OBJECTS = ("rev-parse", "--path-format=absolute", "--git-path", "objects")
 PACKAGE = "frontend/package.json"

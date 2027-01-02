@@ -39,6 +39,7 @@ class FrozenInventory(unittest.TestCase):
                 review.FOUR_BUILDS: 333,
                 review.CONTROL_RECOVERY: 333,
                 review.DEPENDENCIES: 333,
+                review.PATCH_UPDATE: 349,
             }
             if current in expected:
                 self.assertEqual(len(changed), expected[current])
@@ -122,9 +123,38 @@ class FrozenInventory(unittest.TestCase):
         self.assertEqual((current["verdict"], previous["verdict"]), ("部分验证", "已验证通过"))
         return restored
 
+    def restore_patch_update(self, tables):
+        restored = review._boundaries_inverse(tables, review.PATCH_UPDATE)
+        self.assertEqual(frozen.digest(restored.items()), review.DEPENDENCIES_TABLES)
+        for name in ("features/F24", "interactions/W24", "contracts/web", "changes/verification"):
+            path = name + ".jsonl"
+            with (
+                self.subTest(path=path),
+                self.assertRaisesRegex(ValueError, "Different managed patch update"),
+            ):
+                review._boundaries_inverse(tables | {path: restored[path]}, review.PATCH_UPDATE)
+        evidence = list(map(json.loads, tables["changes/verification.jsonl"].splitlines()[-4:]))
+        self.assertTrue(all(r["commit"] == review.PATCH_UPDATE_PRODUCT for r in evidence))
+        keys = {key for r in evidence for key in r["items"]}
+        self.assertEqual(len(keys), 22)
+        self.assertEqual({key for key in keys if key.startswith("H")}, {"H006", "H007"})
+        for name, prefix in (("feature", "F"), ("interaction", "W")):
+            path = f"acceptance/{name}.jsonl"
+            current, prior = (
+                {r["id"]: r for r in map(json.loads, data[path].splitlines())} for data in (tables, restored)
+            )
+            edited = {key for key in current if current[key] != prior[key]}
+            self.assertEqual(edited, {key for key in keys if key.startswith(prefix)})
+            for key in edited:
+                self.assertEqual(current[key]["previous"], prior[key])
+                self.assertEqual(current[key]["revision"], review.PATCH_UPDATE_PRODUCT)
+        return restored
+
     def test_matrix_recovers_exact_build16_evidence_and_rejects_changed_tables(self):
         tables = {name: (BOOK / name).read_bytes() for name in frozen.names(BOOK)}
         current = review.inventory_commit(BOOK)
+        if current == review.PATCH_UPDATE:
+            tables, current = self.restore_patch_update(tables), review.DEPENDENCIES
         if current == review.DEPENDENCIES:
             restored = review._boundaries_inverse(tables, review.DEPENDENCIES)
             self.assertEqual(frozen.digest(restored.items()), review.FOUR_BUILDS_TABLES)
@@ -282,6 +312,21 @@ class FrozenInventory(unittest.TestCase):
             source.side_effect = [["test"], ["other"]]
             with self.assertRaisesRegex(ValueError, "matrix fixture relocation"):
                 historical_reference(*args)
+
+    def test_patch_update_checks_both_moved_workflow_tests(self):
+        for old, new in ((134, 138), (260, 264)):
+            ref = f"tests/build/test_workflows.py:{old}"
+            with (
+                self.subTest(ref=ref),
+                patch("fe13_mapping_inventory.excerpt", return_value=["test"]) as source,
+            ):
+                args = (review.PATCH_UPDATE, "F24-103", review.DEPENDENCIES_PRODUCT, ref)
+                self.assertTrue(historical_reference(*args))
+                source.assert_any_call(review.DEPENDENCIES_PRODUCT, ref)
+                source.assert_called_with(review.PATCH_UPDATE, f"tests/build/test_workflows.py:{new}")
+                source.side_effect = [["test"], ["different"]]
+                with self.assertRaisesRegex(ValueError, "workflow test relocation"):
+                    historical_reference(*args)
 
     def test_browser_command_relocation_requires_the_same_final_line(self):
         ref = "scripts/build/web-tests.sh:50"

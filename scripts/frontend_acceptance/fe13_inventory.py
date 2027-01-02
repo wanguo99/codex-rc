@@ -62,7 +62,13 @@ DEPENDENCIES = "38fcda6114f5a0b2b9efbd85d6d0028d3b5ebcd2"
 DEPENDENCIES_PRODUCT = "55bbad921d58606b6a58341b29a0e116357cbc70"
 DEPENDENCIES_LIVE = "d7aa6a103232a32c78155b66a6255760a6ccdc160c7044833be8d1c45ca39331"
 DEPENDENCIES_TABLES = "d769a333d77fbb1c4a5b6cbdfe54f7b1812826ec37c02b78e83793dfa997d1a0"
+# Main's managed updater and the four-profile integration share a single reviewed checkout.
+PATCH_UPDATE = "e0e7dad65b6e3d494697446896446bcba91a7d0d"
+PATCH_UPDATE_PRODUCT = "e7feaffba5ae6c9b5ce5a24826ba0431129b9ffe"
+PATCH_UPDATE_LIVE = "e891df345e2a01ef8c7a0702acc278f6baff18f05ddcafc9acdd113f4462d29b"
+PATCH_UPDATE_TABLES = "54daba38b0237adf2a9de9ee665ef38b65c96a9e4c2108529c92d03de371e512"
 BASELINES = {
+    "b974a7f4660f96acfdaf1fcd54b7feacf4f18b97": PATCH_UPDATE,
     "33f307de5caff2f8b3743e05a943522f4b3a6f28": DEPENDENCIES,
     "b3b60d6d0839f00c30d7bc8e0a05e2c676a1a090": CONTROL_RECOVERY,
     "164307425a9ddaed1b4f5447f4af1a769a8e4bab": FOUR_BUILDS,
@@ -91,6 +97,7 @@ INVENTORIES = {
     FOUR_BUILDS_LIVE: FOUR_BUILDS,
     CONTROL_RECOVERY_LIVE: CONTROL_RECOVERY,
     DEPENDENCIES_LIVE: DEPENDENCIES,
+    PATCH_UPDATE_LIVE: PATCH_UPDATE,
 }
 DEFINITION_COUNT = 310
 MAIN_INPUTS = ("docs/product-inventory", "frontend", "backend", "docs/api-v2.json", "docs/events-v2.json")
@@ -136,6 +143,7 @@ def build16_definitions(data, commit):
         TOUCH: (340, 275),
         PROMPTS: (343, 277),
         DEPENDENCIES: (348, 277),
+        PATCH_UPDATE: (370, 294),
         CONTROL_RECOVERY: (346, 277),
         FOUR_BUILDS: (346, 277),
     }
@@ -307,10 +315,20 @@ def _boundaries_inverse(inputs, commit=BOUNDARIES):
             CONTROL_RECOVERY,
             (346, 85, 119),
         ),
+        PATCH_UPDATE: (
+            PATCH_UPDATE_TABLES,
+            PATCH_UPDATE_PRODUCT,
+            DEPENDENCIES_TABLES,
+            DEPENDENCIES,
+            (348, 86, 120),
+        ),
     }[commit]
-    label = {PROMPTS: "INT-006", FOUR_BUILDS: "four builds", DEPENDENCIES: "dependencies"}.get(
-        commit, "019/023"
-    )
+    label = {
+        PROMPTS: "INT-006",
+        FOUR_BUILDS: "four builds",
+        DEPENDENCIES: "dependencies",
+        PATCH_UPDATE: "managed patch update",
+    }.get(commit, "019/023")
     require(frozen.digest(inputs.items()) == tables, f"Different {label} tables")
     definitions, commits, checks = counts
     records = build16_definitions(inputs["changes/definitions.jsonl"], commit)[definitions:]
@@ -368,6 +386,9 @@ def previous_tables(book):
     if commit == ORIGIN:
         return frozen.live_tables(book)
     inputs = {name: (book / name).read_bytes() for name in frozen.names(book)}
+    if commit == PATCH_UPDATE:
+        inputs = _boundaries_inverse(inputs, PATCH_UPDATE)
+        commit = DEPENDENCIES
     if commit == DEPENDENCIES:
         inputs = _boundaries_inverse(inputs, DEPENDENCIES)
         commit = CONTROL_RECOVERY

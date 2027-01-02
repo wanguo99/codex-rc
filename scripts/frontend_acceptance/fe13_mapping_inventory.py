@@ -14,6 +14,7 @@ from fe13_inventory import (
     MATRIX,
     MATRIX_PRODUCT,
     ORIGIN,
+    PATCH_UPDATE,
     PROMPTS,
     RULES,
     TOUCH,
@@ -54,6 +55,15 @@ def historical_reference(commit, key, revision, ref):
             )
             return True
     original = excerpt(revision, ref)
+    if commit == PATCH_UPDATE and key == "F24-103":
+        # Main's new release-baseline assertion moved these two test definitions by four lines.
+        moved = {
+            "tests/build/test_workflows.py:134": "tests/build/test_workflows.py:138",
+            "tests/build/test_workflows.py:260": "tests/build/test_workflows.py:264",
+        }
+        if ref in moved:
+            require(original == excerpt(commit, moved[ref]), f"Review workflow test relocation {ref}")
+            return True
     if (commit, key, ref) == (PROMPTS, "F24-103", "scripts/build/web-tests.sh:50"):
         # The integrated runner moved its final command up one line. Verify
         # that command exactly while keeping the old location historical.
@@ -119,6 +129,7 @@ def review(book):
         PROMPTS,
         *FOUR_BUILD_REVIEWS,
         DEPENDENCIES,
+        PATCH_UPDATE,
     ):
         revisions.add(MATRIX_PRODUCT)
     moved = revised = 0
@@ -143,6 +154,7 @@ def review(book):
     fingerprints = {
         **dict.fromkeys(FOUR_BUILD_REVIEWS, profiles),
         DEPENDENCIES: "be3f24a07cc3c14f60d27cd4aa3cf6ea40b57c7b7bd171e561e9cb35602ef9a3",
+        PATCH_UPDATE: "c71c33705f800fd3be980f443e199360832152777f0956a0de1660f22b92645f",
         PROMPTS: "28ec3172dac934b68e6df6322ef5059e73288ab7004c4863feafa2ec9dce4aab",
         TOUCH: workspace,
         WORKSPACE: workspace,
@@ -161,7 +173,9 @@ def review(book):
     else:
         require(not superseded, "Review source changes")
     expected = (23, 305, 185, 4) if commit in (MATRIX, DEVTOOL) else (23, 301, 184, 4)
-    if commit == DEPENDENCIES:
+    if commit == PATCH_UPDATE:
+        expected = (270, 540, 185, 4)
+    elif commit == DEPENDENCIES:
         expected = (254, 540, 185, 4)
     elif commit in FOUR_BUILD_REVIEWS:
         expected = (254, 514, 185, 4)

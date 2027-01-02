@@ -4,7 +4,8 @@ Pass the workflow's --event, full --ref and vars.CODEX_RC_PREVIOUS_COMMIT as
 --baseline. Only an explicit workflow_dispatch or a local empty ref may use
 the historical default. The checkout owner checks ancestry before export.
 
-The public 0.0.5 pins identify the schema-25 rc.1 source. They neither attest
+The public 0.0.6 pin selects the 0.0.5 reissue. The 0.0.5 pins select the
+schema-25 rc.1 source. These Web source pins neither attest
 a Rust executable nor authorize an online migration from 0.0.4. Private update
 builds continue to use the independently verified PREVIOUS_EXE report.
 """
@@ -15,6 +16,7 @@ import re
 DEFAULT = "7be4d14fe02e481562cd72bd9f836e92c7154103"
 RC1 = "91a7096a5f8d24a3277621ad53b84c1f2bfaa533"
 BASELINES = {
+    "refs/tags/v0.0.6": "389eb62cfdd31603feb6a85b0cfb4e10a73ed65f",
     "refs/tags/v0.0.5": RC1,
     "refs/tags/v0.0.5-rc.2": RC1,
     "refs/tags/v0.0.5-rc.1": "0ea9d680365c88439c49e35cc67c8d64a1d4d94a",

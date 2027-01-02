@@ -23,7 +23,9 @@ with patch.object(sys, "path", [str(ROOT), *sys.path]):
 
 CURRENT = "a" * 40
 OVERRIDE = "b" * 40
-UNKNOWN = "refs/tags/v0.0.6"
+UNKNOWN = "refs/tags/v9.9.9"
+RELEASE = "refs/tags/v0.0.6"
+REISSUE = "389eb62cfdd31603feb6a85b0cfb4e10a73ed65f"
 DEFAULT = "7be4d14fe02e481562cd72bd9f836e92c7154103"
 RC1 = "91a7096a5f8d24a3277621ad53b84c1f2bfaa533"
 PINNED = ("refs/tags/v0.0.5", "refs/tags/v0.0.5-rc.2")
@@ -34,13 +36,13 @@ HISTORICAL = {
     "refs/tags/v0.0.4-rc.1": "47a994c75ec0d1456bc063e0d9c381783cc7e3a3",
     "refs/tags/v0.0.3": DEFAULT,
 }
+EXPECTED_PINS = {RELEASE: REISSUE, **dict.fromkeys(PINNED, RC1), **HISTORICAL}
 
 
 class PreviousCommit(unittest.TestCase):
     def test_all_pins_precede_even_an_unusable_repository_variable(self):
-        pins = {**dict.fromkeys(PINNED, RC1), **HISTORICAL}
-        self.assertEqual(BASELINES, pins)
-        for ref, expected in pins.items():
+        self.assertEqual(BASELINES, EXPECTED_PINS)
+        for ref, expected in EXPECTED_PINS.items():
             for event in (None, "push", "workflow_dispatch"):
                 for variable in (None, "", OVERRIDE, CURRENT, "invalid fallback"):
                     with self.subTest(ref=ref, event=event, variable=variable):
@@ -63,7 +65,9 @@ class PreviousCommit(unittest.TestCase):
             "refs/tags/v0.0.5-rc.2/other",
             "refs/tags/v0.0.5-rc.2\n",
             "refs/tags/v0.0.50",
-            "refs/tags/v0.0.6",
+            "refs/tags/v0.0.6-rc.1",
+            "refs/heads/v0.0.6",
+            UNKNOWN,
             "refs/tags/v0.0.3-rc",
             "refs/tags/v0.0.4-rc.3",
         ):
@@ -128,7 +132,7 @@ class PreviousCommit(unittest.TestCase):
                     select_previous_commit("", CURRENT, bad)
                 with self.assertRaises(ValueError):
                     select_previous_commit(PINNED[0], bad, OVERRIDE)
-        for ref, commit in (("", OVERRIDE), (PINNED[0], RC1), (PINNED[1], RC1), *HISTORICAL.items()):
+        for ref, commit in (("", OVERRIDE), *EXPECTED_PINS.items()):
             with self.subTest(ref=ref), self.assertRaises(ValueError):
                 select_previous_commit(ref, commit, OVERRIDE)
         with self.assertRaises(ValueError):
@@ -184,6 +188,7 @@ class PreviousCommit(unittest.TestCase):
 
     def test_cli_is_one_line_and_uses_only_explicit_inputs(self):
         for ref, event, variable, expected in (
+            (RELEASE, "push", OVERRIDE, REISSUE),
             (PINNED[0], "push", OVERRIDE, RC1),
             (PINNED[1], None, "bad", RC1),
             (UNKNOWN, "push", OVERRIDE, OVERRIDE),
@@ -234,6 +239,7 @@ class PreviousCommit(unittest.TestCase):
             line.split(":", 1)[1].strip() for line in lines if line.strip().startswith("PORTABLE_BASELINE:")
         ]
         terms = [
+            f"github.ref == '{RELEASE}' && '{REISSUE}'",
             f"(github.ref == '{PINNED[0]}' || github.ref == '{PINNED[1]}') && '{RC1}'",
             *(f"github.ref == '{ref}' && '{sha}'" for ref, sha in HISTORICAL.items()),
             "vars.CODEX_RC_PREVIOUS_COMMIT",
@@ -287,7 +293,7 @@ class DevtoolPreflight(unittest.TestCase):
 
     def test_original_package_checks_selected_commit_against_frozen_head(self):
         self.assertEqual(release.DEFAULT_PREVIOUS, DEFAULT)
-        for previous in (None, RC1, OVERRIDE):
+        for previous in (None, RC1, REISSUE, OVERRIDE):
             with self.subTest(previous=previous):
                 if previous is not None:
                     os.environ["PORTABLE_BASELINE"] = previous
